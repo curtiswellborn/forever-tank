@@ -57,6 +57,9 @@ FT.defaults = {
 			groupOnly = true,
 			debug = false,
 		},
+		minimap = {
+			hide = false, -- LibDBIcon also stores the button position here
+		},
 	},
 }
 
@@ -93,6 +96,12 @@ function FT:OnInitialize()
 	self:RegisterChatCommand("forevertank", "SlashCommand")
 end
 
+-- Runs at login, after every addon has loaded (so shared libraries from other addons exist).
+function FT:OnEnable()
+	self:SetupOptions()
+	self.Launcher:Setup()
+end
+
 -- Turns a feature on or off, saves it, and enables or disables its module.
 function FT:SetFeatureEnabled(key, enabled)
 	local name = self.features[key]
@@ -117,6 +126,7 @@ end
 
 -- Asks every enabled module to re-read its settings (called by the settings panel).
 function FT:ApplySettings()
+	self.Launcher:Refresh()
 	for _, module in self:IterateModules() do
 		if module:IsEnabled() and module.ApplySettings then
 			module:ApplySettings()

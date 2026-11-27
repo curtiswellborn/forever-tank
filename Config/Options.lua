@@ -61,6 +61,23 @@ local function BuildOptions()
 					threat = FeatureToggle("threat", "Threat bars", "Show a bar per mob in combat with you or your group.", 2),
 					pull = FeatureToggle("pull", "Pull timer", "Pull countdown panel and /ft pull.", 3),
 					autoMark = FeatureToggle("autoMark", "Auto-marker", "Mark your target in combat.", 4),
+					minimap = {
+						type = "toggle",
+						name = "Show minimap button",
+						desc = "Left-click opens settings, right-click locks or unlocks the frames. ForeverTank is also in the addon menu next to the minimap.",
+						order = 5,
+						width = "full",
+						hidden = function()
+							return not FT.Launcher:IsAvailable()
+						end,
+						get = function()
+							return not FT.db.profile.minimap.hide
+						end,
+						set = function(_, value)
+							FT.db.profile.minimap.hide = not value
+							FT.Launcher:Refresh()
+						end,
+					},
 					frames = { type = "header", name = "Frames", order = 10 },
 					lock = {
 						type = "execute",
@@ -259,7 +276,3 @@ function FT:OpenConfig()
 	self:SetupOptions()
 	AceConfigDialog:Open(addonName)
 end
-
-FT:RegisterEvent("PLAYER_LOGIN", function()
-	FT:SetupOptions()
-end)

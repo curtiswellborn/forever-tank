@@ -65,6 +65,7 @@ Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependenc
 | `embeds.xml` | loads Ace3 from `Libs/Ace3/` |
 | `Core/Core.lua` | AceAddon `FT` (also `_G.ForeverTank`), AceDB defaults (`FT.defaults`), `FT.version`, `/ft` commands, `FT:SetFeatureEnabled`, `FT:ApplySettings` |
 | `Core/Media.lua` | `FT.Media`: built-in textures and fonts plus optional LibSharedMedia |
+| `Core/Launcher.lua` | addon compartment entry (globals named in the .toc) and minimap button via LibDataBroker + LibDBIcon when another addon has loaded them (not embedded: the official LibDBIcon is svn-only) |
 | `Modules/Threat/Engine.lua` | threat data engine (module `Threat`) |
 | `Modules/Threat/Bars.lua` | threat bars UI (child module `Threat.Bars`) |
 | `Modules/PullTimer/PullTimer.lua` | pull panel, `/ft pull`, permission checks |
