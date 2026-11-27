@@ -1,3 +1,5 @@
+<p align="center"><img src="media/banner.png" alt="ForeverTank: The Tank's Toolkit" width="800"></p>
+
 # ForeverTank
 
 A tank toolkit for **World of Warcraft: Forever**.

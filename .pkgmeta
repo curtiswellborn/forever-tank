@@ -6,3 +6,7 @@ package-as: ForeverTank
 ignore:
   - scripts
   - README.md
+  - media/banner.png
+  - media/icon.png
+  - media/social-preview.jpg
+  - media/curseforge-avatar.png
