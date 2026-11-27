@@ -1,0 +1,11 @@
+# Embedded libraries are fetched by scripts/fetch-libs.ps1 (dev) or the packager (release)
+Libs/
+
+# Packager output
+.release/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+*.swp

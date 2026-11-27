@@ -1,0 +1,8 @@
+package-as: ForeverTank
+
+# Library externals are added with release packaging. Use git sources, e.g.
+# https://github.com/WoWUIDev/Ace3 - see scripts/fetch-libs.ps1 for the list of libs.
+
+ignore:
+  - scripts
+  - README.md

@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: ForeverTank
+## Notes: Tank toolkit for WoW Forever: clickable threat bars, pull timer, auto-marker.
+## Author: curtiswellborn
+## Version: @project-version@
+## SavedVariables: ForeverTankDB
+## X-License: GPL-3.0
+## X-Website: https://github.com/curtiswellborn/forever-tank
+
+embeds.xml
+
+Core.lua
+Threat.lua
+PullTimer.lua
+AutoMark.lua
+Config.lua
