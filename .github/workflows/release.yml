@@ -1,0 +1,22 @@
+# Builds the addon zip and publishes a GitHub Release when a version tag is pushed.
+# Tag format: vMAJOR.MINOR.PATCH, optionally -alpha.N / -beta.N (e.g. v0.2.0, v0.3.0-beta.1).
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: BigWigsMods/packager@v2
+        env:
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}

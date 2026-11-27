@@ -5,13 +5,18 @@
 ## Author: curtiswellborn
 ## Version: @project-version@
 ## SavedVariables: ForeverTankDB
+## OptionalDeps: LibSharedMedia-3.0
 ## X-License: GPL-3.0
 ## X-Website: https://github.com/curtiswellborn/forever-tank
 
 embeds.xml
 
-Core.lua
-Threat.lua
-PullTimer.lua
-AutoMark.lua
-Config.lua
+Core\Core.lua
+Core\Media.lua
+
+Modules\Threat\Engine.lua
+Modules\Threat\Bars.lua
+Modules\PullTimer\PullTimer.lua
+Modules\AutoMark\AutoMark.lua
+
+Config\Options.lua

@@ -4,21 +4,45 @@
 
 A tank toolkit for **World of Warcraft: Forever**.
 
-## Features (in progress)
+## Features
 
-- **Threat bars**: one bar per mob, showing your threat %, how far ahead of the next-highest party member you are, and who has aggro when it isn't you. Click a bar to target that mob.
-- **Pull timer**: one-click 5s, 10s, 15s and 20s countdowns, a custom time you set yourself, and a cancel button.
+- **Threat bars**: one bar per mob you're fighting, showing your threat %, how far ahead of (or behind) the next player you are, and who has aggro when it isn't you. Click a bar to target that mob.
+- **Pull timer**: one-click 5s, 10s, 15s and 20s countdowns, a custom time you set yourself, and a cancel button. Also works as `/ft pull 10` in macros.
 - **Auto-marker**: puts a skull (or any marker you choose) on your target while in combat. It can be turned off.
 
-## Install (development)
+Type `/ft` in game for commands, or `/ft config` for settings.
 
-```powershell
+## Install
+
+The same download works on Windows and Mac.
+
+1. Download the latest `ForeverTank-vX.Y.Z.zip` from [Releases](https://github.com/curtiswellborn/forever-tank/releases/latest).
+2. Close the game.
+3. Unzip it into your AddOns folder, so you end up with an `AddOns/ForeverTank` folder:
+   - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`
+   - **Mac:** `/Applications/World of Warcraft/_forever_/Interface/AddOns`
+4. Start the game and check that **ForeverTank** is ticked in the AddOns list on the character screen.
+
+To update, repeat the steps with the newer zip (replace the old folder).
+
+**Prefer automatic updates?** Addon managers such as [WowUp](https://wowup.io) can install and update ForeverTank straight from this GitHub page.
+
+## Development
+
+You don't need this to play.
+
+```sh
 git clone https://github.com/curtiswellborn/forever-tank.git ForeverTank
 cd ForeverTank
-pwsh -File scripts/fetch-libs.ps1
+pwsh -File scripts/fetch-libs.ps1   # Windows
+sh scripts/fetch-libs.sh            # Mac / Linux
 ```
 
-Put the `ForeverTank` folder in `World of Warcraft\_forever_\Interface\AddOns\`, or link it there with a junction.
+Then link the folder into `_forever_/Interface/AddOns` (a junction on Windows, a symlink on Mac) so edits show up after `/reload`.
+
+### Releases
+
+Releases are built automatically: pushing a version tag (`v0.2.0`, or `v0.3.0-beta.1` for a test build) runs GitHub Actions, which packages the addon with its libraries and publishes the zip on the Releases page.
 
 ## License
 
