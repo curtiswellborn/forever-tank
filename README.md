@@ -6,7 +6,7 @@ A tank toolkit for **World of Warcraft: Forever**.
 
 ## Features
 
-- **Threat bars**: one bar per mob you're fighting, in dungeons, raids and the open world. Green while you hold it, yellow when someone is close, red when a DPS or healer has it (with their name, so you know whom to rescue), and blue when another tank has it. Click a bar to target that mob. Where the game hides exact numbers in combat, the bars show who has aggro instead.
+- **Threat bars**: one bar per mob you're fighting, in dungeons, raids and the open world. Green while you hold it, yellow when someone is close, red when a DPS or healer has it (with their name, so you know whom to rescue), and blue when another tank has it. Click a bar to target that mob (on Forever this targets by name, so in a pack of mobs with the same name the game picks which one). Where the game hides exact numbers in combat, the bars show who has aggro instead.
 - **Pull timer**: one-click 5s, 10s, 15s and 20s countdowns, a custom time you set yourself, and a cancel button. Also works as `/ft pull 10` in macros.
 - **Raid plan**: the group leader or an assist sets tank assignments (Skull: Tank A, Boss: Tank B, ...) and a note, and sends them to the group. Everyone with ForeverTank sees them with `/ft plan`, in a window that can stay open during the fight. Post to chat covers players without the addon.
 - **Auto-marker**: puts a skull (or any marker you choose) on your target while in combat. WoW Forever doesn't let addons place markers, so it does nothing there.

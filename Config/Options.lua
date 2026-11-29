@@ -258,6 +258,19 @@ local function BuildOptions()
 							FT.Launcher:Refresh()
 						end,
 					},
+					loginMessage = {
+						type = "toggle",
+						name = "Show login message",
+						desc = "Print one line in chat when you log in or /reload.",
+						order = 6,
+						width = "full",
+						get = function()
+							return FT.db.profile.loginMessage
+						end,
+						set = function(_, value)
+							FT.db.profile.loginMessage = value
+						end,
+					},
 					frames = { type = "header", name = "Frames", order = 10 },
 					lock = {
 						type = "execute",

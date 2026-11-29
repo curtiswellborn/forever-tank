@@ -10,6 +10,8 @@
 --   On top of each secure button sits a plain display bar. When the mob shown in a slot is not
 --   the unit that slot's button would target, the display bar swallows the click instead, so a
 --   click never targets the wrong mob. Such bars show a small "x" until combat ends.
+--   Forever ignores targeting by nameplate token, so there the buttons run "/targetexact Name"
+--   instead. With several mobs of the same name, a click targets one of them (the game picks).
 --
 -- Modes (setting threat.combatMode):
 --   clickable: a mob keeps its slot for the whole fight; new mobs take an empty slot.
@@ -55,6 +57,11 @@ local secure = {} -- slot -> secure click button
 local visual = {} -- slot -> display bar
 local boundUnit = {} -- slot -> unit token set on the secure button
 local boundGUID = {} -- slot -> GUID that token pointed to when it was bound
+local boundName = {} -- slot -> mob name in the button's /targetexact macro (Forever)
+
+-- Forever ignores targeting by nameplate token (TargetUnit("nameplateN") and "/target
+-- nameplateN" do nothing), so there the buttons target by exact name instead.
+local BY_NAME = FT.isForever
 local slotGUID = {} -- slot -> GUID of the mob shown there (clickable mode)
 local wasHolding = {} -- GUID -> the player held aggro at the last update
 local layoutPending = false
@@ -197,10 +204,12 @@ end
 
 local function CreateSlot(i)
 	local button = CreateFrame("Button", "ForeverTankThreatClick" .. i, anchor, "SecureActionButtonTemplate")
-	-- Act on the mouse-up only, with useOnKeyDown set explicitly.
-	button:RegisterForClicks("AnyUp")
+	-- Register both down and up: the secure handler acts on only one of them (which one depends
+	-- on useOnKeyDown and the ActionButtonUseKeyDown setting), so registering one side alone can
+	-- leave the click doing nothing.
+	button:RegisterForClicks("AnyUp", "AnyDown")
 	button:SetAttribute("useOnKeyDown", false)
-	button:SetAttribute("type1", "target")
+	button:SetAttribute("type1", BY_NAME and "macro" or "target")
 	button:SetFrameLevel(anchor:GetFrameLevel() + 1)
 	-- /ft threat click turns this on: logs every click the secure button receives.
 	button:HookScript("OnClick", function(self, mouseButton, down)
@@ -211,9 +220,21 @@ local function CreateSlot(i)
 			if issecretvalue(targeted) then
 				targeted = "hidden"
 			end
-			FT:Print(format("click on slot %d: %s %s, unit %s (exists %s), type1 %s, target is that unit: %s", i,
+			FT:Print(format("click on slot %d: %s %s, unit %s (exists %s), type1 %s, macro %s, target is that unit: %s", i,
 				tostring(mouseButton), down and "down" or "up", tostring(unit), tostring(unit and UnitExists(unit)),
-				tostring(self:GetAttribute("type1")), tostring(targeted)))
+				tostring(self:GetAttribute("type1")), tostring(self:GetAttribute("macrotext1")), tostring(targeted)))
+			-- The target can change a moment later, so check again.
+			C_Timer.After(0.3, function()
+				local later = unit and UnitExists(unit) and UnitIsUnit("target", unit)
+				if issecretvalue(later) then
+					later = "hidden"
+				end
+				local targetName = UnitName("target")
+				if targetName ~= nil and issecretvalue(targetName) then
+					targetName = "hidden"
+				end
+				FT:Print(format("slot %d, 0.3 s later: target is that unit: %s, your target: %s", i, tostring(later), tostring(targetName or "none")))
+			end)
 		end
 	end)
 	secure[i] = button
@@ -456,6 +477,17 @@ function Bars:Bind(i, unit)
 		boundUnit[i] = unit
 	end
 	boundGUID[i] = unit and PlainGUID(unit) or nil
+	if BY_NAME then
+		-- Forever won't target by nameplate token, so the button runs "/targetexact Name".
+		local name = unit and UnitName(unit)
+		if name ~= nil and issecretvalue(name) then
+			name = nil
+		end
+		if boundName[i] ~= name then
+			button:SetAttribute("macrotext1", name and ("/targetexact " .. name) or nil)
+			boundName[i] = name
+		end
+	end
 end
 
 local function IsCandidate(unit)
@@ -534,11 +566,20 @@ end
 
 local byGUID = {}
 
-local function FindSlot(guid)
+local function FindSlot(mob)
+	local guid = mob.guid
 	local n = slotCount
 	for i = 1, n do -- the slot that was bound to this mob
 		if not slotGUID[i] and boundGUID[i] == guid then
 			return i
+		end
+	end
+	if BY_NAME and mob.name ~= nil and not issecretvalue(mob.name) then
+		for i = 1, n do -- a free slot whose /targetexact macro already names this mob
+			local reserved = boundGUID[i]
+			if not slotGUID[i] and boundName[i] == mob.name and not (reserved and byGUID[reserved]) then
+				return i
+			end
 		end
 	end
 	for i = 1, n do -- the first empty slot not reserved for a mob that is in the fight
@@ -569,7 +610,7 @@ function Bars:AssignSlots(mobs)
 	end
 	for _, mob in ipairs(mobs) do
 		if not placed[mob.guid] then
-			local slot = FindSlot(mob.guid)
+			local slot = FindSlot(mob)
 			if slot then
 				slotGUID[slot] = mob.guid
 				placed[mob.guid] = true
@@ -721,7 +762,11 @@ function Bars:Render()
 			v:SetAlpha(1)
 			Fill(v, mob, rank[mob.guid])
 			local unit = boundUnit[i]
-			SetClickable(v, not live and unit ~= nil and PlainGUID(unit) == mob.guid)
+			local clickable = unit ~= nil and PlainGUID(unit) == mob.guid
+			if BY_NAME and not clickable and boundName[i] and not issecretvalue(mob.name) then
+				clickable = mob.name == boundName[i] -- the macro targets by name, so any slot with that name works
+			end
+			SetClickable(v, not live and clickable)
 			SetTargeted(v, targetGUID ~= nil and targetGUID == mob.guid)
 		elseif preview then
 			local sample = PREVIEW[(i - 1) % #PREVIEW + 1]

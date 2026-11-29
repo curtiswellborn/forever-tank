@@ -72,6 +72,7 @@ FT.defaults = {
 		minimap = {
 			hide = false, -- LibDBIcon also stores the button position here
 		},
+		loginMessage = true, -- one line in chat at login and /reload
 	},
 	char = {
 		-- The current raid plan (see Modules/Plan/Plan.lua). Per character so it survives /reload.
@@ -124,6 +125,10 @@ end
 function FT:OnEnable()
 	self:SetupOptions()
 	self.Launcher:Setup()
+	if self.db.profile.loginMessage then
+		local version = self.version == "dev" and "" or (" " .. self.version)
+		self:Print(string.format("Loaded%s. Type /ft for commands, /ft config for settings.", version))
+	end
 end
 
 -- Turns a feature on or off, saves it, and enables or disables its module.
