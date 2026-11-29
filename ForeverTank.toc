@@ -11,6 +11,7 @@
 ## OptionalDeps: LibSharedMedia-3.0
 ## X-License: GPL-3.0
 ## X-Website: https://github.com/curtiswellborn/forever-tank
+## X-Curse-Project-ID: 1840189
 
 embeds.xml
 

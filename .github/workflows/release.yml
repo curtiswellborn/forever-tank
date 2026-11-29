@@ -1,5 +1,7 @@
 # Builds the addon zip and publishes a GitHub Release when a version tag is pushed.
 # Tag format: vMAJOR.MINOR.PATCH, optionally -alpha.N / -beta.N (e.g. v0.2.0, v0.3.0-beta.1).
+# When the CF_API_KEY secret is set, the packager also uploads the zip to CurseForge (project ID
+# from X-Curse-Project-ID in the .toc). Without the secret that step is skipped.
 name: Release
 
 on:
@@ -20,3 +22,4 @@ jobs:
       - uses: BigWigsMods/packager@v2
         env:
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
