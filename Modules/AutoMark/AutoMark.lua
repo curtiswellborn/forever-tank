@@ -13,21 +13,41 @@ local FT = ns.FT
 
 local AutoMark = FT:NewModule("AutoMark", "AceEvent-3.0")
 
-local UnitExists, UnitCanAttack, UnitIsPlayer, UnitIsDead, UnitIsUnit = UnitExists, UnitCanAttack, UnitIsPlayer, UnitIsDead, UnitIsUnit
+local UnitGUID, UnitExists, UnitCanAttack, UnitIsPlayer, UnitIsDead, UnitIsUnit = UnitGUID, UnitExists, UnitCanAttack, UnitIsPlayer, UnitIsDead, UnitIsUnit
 local UnitClassification, UnitCreatureType, GetRaidTargetIndex, SetRaidTarget = UnitClassification, UnitCreatureType, GetRaidTargetIndex, SetRaidTarget
 local IsInGroup, IsInRaid, UnitIsGroupLeader, UnitIsGroupAssistant = IsInGroup, IsInRaid, UnitIsGroupLeader, UnitIsGroupAssistant
 local GetNumGroupMembers, GetNumSubgroupMembers = GetNumGroupMembers, GetNumSubgroupMembers
+
+local issecretvalue = issecretvalue or function()
+	return false
+end
 
 local MAX_NAMEPLATES = 40
 
 local db
 local inCombat = false -- own flag: InCombatLockdown() is still false during PLAYER_REGEN_DISABLED
+-- On Forever, GetRaidTargetIndex is a secret value in combat: addon code can only tell whether a
+-- unit has some marker (a nil check), not which one. So the module remembers the mob it marked.
+local markedGUID
+
+local function PlainGUID(unit)
+	local guid = UnitGUID(unit)
+	if issecretvalue(guid) then
+		return nil
+	end
+	return guid
+end
 
 local function Debug(...)
 	FT:Debug("autoMark", ...)
 end
 
 local function CanMark()
+	-- Forever forbids SetRaidTarget from addon code (ADDON_ACTION_FORBIDDEN), and a forbidden
+	-- call can break other secure actions, such as using bag items, until a reload.
+	if FT.isForever then
+		return false, "the game doesn't let addons set markers on Forever"
+	end
 	if db.groupOnly and not IsInGroup() then
 		return false, "not in a group"
 	end
@@ -52,7 +72,14 @@ local function IsMarkableTarget()
 		return false, "target is dead"
 	end
 	local class = UnitClassification(unit)
-	if class == "trivial" or class == "minus" or UnitCreatureType(unit) == "Critter" then
+	if issecretvalue(class) then
+		class = nil
+	end
+	local creature = UnitCreatureType(unit) -- can be secret on Forever: then assume not a critter
+	if issecretvalue(creature) then
+		creature = nil
+	end
+	if class == "trivial" or class == "minus" or creature == "Critter" then
 		return false, "target is a critter or trivial"
 	end
 	return true
@@ -84,13 +111,18 @@ local function ForEachMobUnit(fn)
 	return false
 end
 
+-- True if a living hostile mob other than the target carries the marker. When the game hides
+-- marker indexes, only the mob this module marked can be recognised.
 local function MarkerInUse(marker)
 	return ForEachMobUnit(function(unit)
-		return UnitExists(unit)
-			and not UnitIsUnit(unit, "target")
-			and GetRaidTargetIndex(unit) == marker
-			and UnitCanAttack("player", unit)
-			and not UnitIsDead(unit)
+		if not UnitExists(unit) or UnitIsUnit(unit, "target") or not UnitCanAttack("player", unit) or UnitIsDead(unit) then
+			return false
+		end
+		local index = GetRaidTargetIndex(unit)
+		if issecretvalue(index) then
+			return markedGUID ~= nil and PlainGUID(unit) == markedGUID
+		end
+		return index == marker
 	end)
 end
 
@@ -108,27 +140,30 @@ function AutoMark:TryMark()
 	end
 
 	local marker = db.marker
-	local current = GetRaidTargetIndex("target")
-	if current == marker then
-		return
-	end
-	if current then
-		return Debug("skip: target already has another marker")
+	-- A nil check works even on a hidden index: any marker on the target means leave it alone
+	-- (it's either ours already or someone else's).
+	local index = GetRaidTargetIndex("target")
+	Debug("target marker:", index == nil and "none" or issecretvalue(index) and "hidden by the game" or tostring(index))
+	if index ~= nil then
+		return Debug("skip: target already has a marker")
 	end
 	if db.mode == "whenFree" and MarkerInUse(marker) then
 		return Debug("skip: marker is on another living mob")
 	end
 	SetRaidTarget("target", marker)
+	markedGUID = PlainGUID("target")
 	Debug("marked target")
 end
 
 function AutoMark:PLAYER_REGEN_DISABLED()
 	inCombat = true
+	markedGUID = nil
 	self:TryMark()
 end
 
 function AutoMark:PLAYER_REGEN_ENABLED()
 	inCombat = false
+	markedGUID = nil
 end
 
 function AutoMark:PLAYER_TARGET_CHANGED()

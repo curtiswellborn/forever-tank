@@ -1,7 +1,7 @@
 -- ForeverTank - Settings panel
 -- Copyright (C) 2026 curtiswellborn. Licensed under the GNU GPL v3 or later; see LICENSE.
 --
--- AceConfig options: General, Threat bars, Pull timer, Auto-marker, Profiles.
+-- AceConfig options: General, Threat bars, Pull timer, Auto-marker, Raid plan, Profiles.
 -- Registered in the game's AddOns options and opened with /ft config.
 
 local addonName, ns = ...
@@ -29,6 +29,185 @@ end
 local threatGet, threatSet = Section("threat")
 local pullGet, pullSet = Section("pull")
 local markGet, markSet = Section("autoMark")
+local planGet, planSet = Section("plan")
+
+local function PlanModule()
+	return FT:GetModule("Plan")
+end
+
+-- Raid plan editing is for the leader or an assist (anyone while solo, to draft).
+local function PlanLocked()
+	return not FT.db.profile.plan.enabled or not PlanModule():CanEdit()
+end
+
+local function PlanTargets()
+	local plan = PlanModule()
+	local values, order = { [""] = "|cff999999(none)|r" }, { "" }
+	for _, key in ipairs(plan:TargetKeys()) do
+		local icon = plan:TargetIcon(key)
+		values[key] = (icon and (icon .. " ") or "") .. plan:TargetName(key)
+		order[#order + 1] = key
+	end
+	return values, order
+end
+
+-- One assignment row: target, tank name, and a picker that fills the name from the group.
+local function PlanRow(i)
+	return {
+		type = "group",
+		name = "",
+		inline = true,
+		order = 10 + i,
+		disabled = PlanLocked,
+		args = {
+			target = {
+				type = "select",
+				name = i == 1 and "Target" or "",
+				order = 1,
+				width = 0.9,
+				values = function()
+					return (PlanTargets())
+				end,
+				sorting = function()
+					return select(2, PlanTargets())
+				end,
+				get = function()
+					local row = PlanModule():Get().rows[i]
+					return row and row.target or ""
+				end,
+				set = function(_, value)
+					PlanModule():SetRow(i, "target", value)
+				end,
+			},
+			tank = {
+				type = "input",
+				name = i == 1 and "Tank" or "",
+				order = 2,
+				width = 1,
+				get = function()
+					local row = PlanModule():Get().rows[i]
+					return row and row.tank or ""
+				end,
+				set = function(_, value)
+					PlanModule():SetRow(i, "tank", strtrim(value or ""))
+				end,
+			},
+			pick = {
+				type = "select",
+				name = i == 1 and "Pick from group" or "",
+				order = 3,
+				width = 0.9,
+				values = function()
+					local values = { [""] = "|cff999999pick...|r" }
+					for _, member in ipairs(PlanModule():GroupMembers()) do
+						values[member.name] = member.isTank and (member.name .. " |cff3377ff(tank)|r") or member.name
+					end
+					return values
+				end,
+				sorting = function()
+					local order = { "" }
+					for _, member in ipairs(PlanModule():GroupMembers()) do
+						order[#order + 1] = member.name
+					end
+					return order
+				end,
+				get = function()
+					return ""
+				end,
+				set = function(_, value)
+					if value ~= "" then
+						PlanModule():SetRow(i, "tank", value)
+					end
+				end,
+			},
+		},
+	}
+end
+
+local function PlanOptions()
+	local args = {
+		who = {
+			type = "description",
+			order = 1,
+			name = function()
+				if PlanModule():CanEdit() then
+					return "|cff999999Set who tanks what and add a note, then Send to group. Everyone in the group with ForeverTank sees it with /ft plan; Post to chat covers the rest. Addon messages and chat are blocked during boss fights, so send it before the pull.|r"
+				end
+				return "|cffff9933Only the group leader or an assist can edit and send the raid plan. You see the plan they send with /ft plan.|r"
+			end,
+		},
+		assignments = { type = "header", name = "Tank assignments", order = 2 },
+		noteHeader = { type = "header", name = "Note", order = 30 },
+		note = {
+			type = "input",
+			name = "",
+			desc = format("Up to %d characters.", PlanModule().MAX_NOTE),
+			multiline = 8,
+			width = "full",
+			order = 31,
+			disabled = PlanLocked,
+			get = function()
+				return PlanModule():Get().note
+			end,
+			set = function(_, value)
+				PlanModule():SetNote(value or "")
+			end,
+		},
+		actions = { type = "header", name = "", order = 40 },
+		send = {
+			type = "execute",
+			name = "Send to group",
+			desc = "Sends the plan to everyone in the group who has ForeverTank. During a boss fight it goes out when the fight ends.",
+			order = 41,
+			disabled = PlanLocked,
+			func = function()
+				PlanModule():Send()
+			end,
+		},
+		post = {
+			type = "execute",
+			name = "Post to chat",
+			desc = "Posts the plan in party or raid chat, for players without ForeverTank. Not possible during a boss fight.",
+			order = 42,
+			disabled = PlanLocked,
+			func = function()
+				PlanModule():PostToChat()
+			end,
+		},
+		clear = {
+			type = "execute",
+			name = "Clear",
+			desc = "Empties the assignments and the note here. Send to group afterwards to clear it for everyone.",
+			order = 43,
+			confirm = true,
+			confirmText = "Clear the raid plan?",
+			disabled = PlanLocked,
+			func = function()
+				PlanModule():Clear()
+			end,
+		},
+		window = { type = "header", name = "Window", order = 50 },
+		shown = {
+			type = "toggle",
+			name = "Show the plan window",
+			desc = "Same as /ft plan. The window can stay open during the fight.",
+			order = 51,
+			get = function()
+				return PlanModule():IsWindowShown()
+			end,
+			set = function(_, value)
+				PlanModule():ShowWindow(value)
+			end,
+		},
+		locked = { type = "toggle", name = "Lock position", order = 52 },
+		openOnReceive = { type = "toggle", name = "Open when a new plan arrives", order = 53, width = "full" },
+		showAtPull = { type = "toggle", name = "Open at the pull (if there is a plan)", order = 54, width = "full" },
+	}
+	for i = 1, PlanModule().MAX_ROWS do
+		args["row" .. i] = PlanRow(i)
+	end
+	return args
+end
 
 local function FeatureToggle(key, name, desc, order)
 	return {
@@ -49,7 +228,7 @@ end
 local function BuildOptions()
 	local options = {
 		type = "group",
-		name = "ForeverTank " .. FT.version,
+		name = FT.title,
 		childGroups = "tab",
 		args = {
 			general = {
@@ -60,7 +239,8 @@ local function BuildOptions()
 					features = { type = "header", name = "Features", order = 1 },
 					threat = FeatureToggle("threat", "Threat bars", "Show a bar per mob in combat with you or your group.", 2),
 					pull = FeatureToggle("pull", "Pull timer", "Pull countdown panel and /ft pull.", 3),
-					autoMark = FeatureToggle("autoMark", "Auto-marker", "Mark your target in combat.", 4),
+					autoMark = FeatureToggle("autoMark", "Auto-marker", "Mark your target in combat. Forever doesn't let addons place markers, so it does nothing there.", 4),
+					plan = FeatureToggle("plan", "Raid plan", "Tank assignments and a note shared with your group.", 4.5),
 					minimap = {
 						type = "toggle",
 						name = "Show minimap button",
@@ -82,7 +262,7 @@ local function BuildOptions()
 					lock = {
 						type = "execute",
 						name = "Lock / unlock frames",
-						desc = "Unlock to drag the threat bars and pull panel. Same as /ft lock.",
+						desc = "Unlock to drag the threat bars, pull panel and raid plan window. Same as /ft lock.",
 						order = 11,
 						func = function()
 							FT:SlashCommand("lock")
@@ -130,6 +310,7 @@ local function BuildOptions()
 					aggroAlert = {
 						type = "toggle",
 						name = "Flash and sound when a group member takes aggro",
+						desc = "Not for other tanks (Tank role or Main Tank): a mob going to them is shown in blue without an alert.",
 						order = 5,
 						width = "full",
 					},
@@ -254,6 +435,17 @@ local function BuildOptions()
 						order = 5,
 					},
 				},
+			},
+			plan = {
+				type = "group",
+				name = "Raid plan",
+				order = 5,
+				get = planGet,
+				set = planSet,
+				disabled = function()
+					return not FT.db.profile.plan.enabled
+				end,
+				args = PlanOptions(),
 			},
 		},
 	}

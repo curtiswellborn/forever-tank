@@ -142,52 +142,39 @@ StaticPopupDialogs["FOREVERTANK_CUSTOM_PULL"] = {
 -- Panel
 ---------------------------------------------------------------------------
 
-local BUTTON_W, BUTTON_H, GAP = 36, 20, 2
+local Style = FT.Style
+local BUTTON_W, BUTTON_H, GAP, INSET = 30, 20, 2, 4
+local chrome -- title bar, footer and lock button from Style:SkinWindow
 
 local function CreatePanel()
 	panel = CreateFrame("Frame", "ForeverTankPullPanel", UIParent)
 	panel:SetMovable(true)
 	panel:SetClampedToScreen(true)
-	panel:EnableMouse(true)
-	panel:RegisterForDrag("LeftButton")
-	panel:SetScript("OnDragStart", function(self)
-		if not db.locked then
-			self:StartMoving()
-		end
-	end)
-	panel:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		local point, _, relativePoint, x, y = self:GetPoint()
-		db.position = { point, relativePoint, x, y }
-	end)
+	panel:SetFrameStrata("MEDIUM")
 
-	local bg = panel:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0, 0, 0, 0.5)
-	panel.bg = bg
+	chrome = Style:SkinWindow(panel, {
+		title = "Pull timer",
+		canMove = function()
+			return not db.locked
+		end,
+		onMoved = function()
+			local point, _, relativePoint, x, y = panel:GetPoint()
+			db.position = { point, relativePoint, x, y }
+		end,
+		onLock = function()
+			db.locked = not db.locked
+			Style:SetLocked(chrome, db.locked)
+			LibStub("AceConfigRegistry-3.0"):NotifyChange("ForeverTank")
+		end,
+	})
 
-	local label = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	label:SetPoint("LEFT", 6, 0)
-	label:SetText("Pull")
-
-	local x = 34
+	local x = INSET
+	local top = -(Style.TITLE_H + INSET)
 	local function AddButton(text, width, onClick, tooltip)
-		local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-		b:SetSize(width, BUTTON_H)
-		b:SetPoint("LEFT", x, 0)
-		b:SetText(text)
-		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		b:SetScript("OnClick", onClick)
-		if tooltip then
-			b:SetScript("OnEnter", function(self)
-				GameTooltip:SetOwner(self, "ANCHOR_TOP")
-				GameTooltip:SetText(tooltip, 1, 1, 1, 1, true)
-				GameTooltip:Show()
-			end)
-			b:SetScript("OnLeave", GameTooltip_Hide)
-		end
+		local button = Style:CreateButton(panel, text, width, BUTTON_H, onClick, tooltip)
+		button:SetPoint("TOPLEFT", x, top)
 		x = x + width + GAP
-		return b
+		return button
 	end
 
 	for _, seconds in ipairs(PRESETS) do
@@ -195,23 +182,23 @@ local function CreatePanel()
 			PullTimer:Start(tostring(seconds))
 		end)
 	end
-	panel.custom = AddButton("", 44, function(_, mouseButton)
+	panel.custom = AddButton("", 40, function(_, mouseButton)
 		if mouseButton == "RightButton" then
 			StaticPopup_Show("FOREVERTANK_CUSTOM_PULL")
 		else
 			PullTimer:Start(nil)
 		end
 	end, "Left-click: start the custom pull timer.\nRight-click: set the custom time.")
-	AddButton("Cancel", 52, function()
+	AddButton("Cancel", 50, function()
 		PullTimer:Cancel()
 	end)
 
-	panel:SetSize(x + 4, BUTTON_H + 8)
+	panel:SetSize(x - GAP + INSET, Style.TITLE_H + INSET + BUTTON_H + INSET + Style.FOOTER_H)
 end
 
 function PullTimer:UpdateCustomLabel()
 	if panel then
-		panel.custom:SetText(db.customSeconds .. "s")
+		panel.custom.text:SetText(db.customSeconds .. "s")
 	end
 end
 
@@ -227,7 +214,7 @@ function PullTimer:ApplySettings()
 	else
 		panel:SetPoint("CENTER", UIParent, "CENTER", 0, -180)
 	end
-	panel.bg:SetColorTexture(db.locked and 0 or 0.1, db.locked and 0 or 0.3, db.locked and 0 or 0.5, db.locked and 0.5 or 0.8)
+	Style:SetLocked(chrome, db.locked)
 	self:UpdateCustomLabel()
 	panel:SetShown(db.shown)
 end

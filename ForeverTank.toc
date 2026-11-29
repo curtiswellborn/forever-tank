@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: ForeverTank
-## Notes: Tank toolkit for WoW Forever: clickable threat bars, pull timer, auto-marker.
+## Notes: Tank toolkit for WoW Forever: clickable threat bars, pull timer, raid plan with tank assignments.
 ## IconTexture: Interface\AddOns\ForeverTank\media\icon64
 ## AddonCompartmentFunc: ForeverTank_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: ForeverTank_OnAddonCompartmentEnter
@@ -15,6 +15,7 @@
 embeds.xml
 
 Core\Core.lua
+Core\Style.lua
 Core\Media.lua
 Core\Launcher.lua
 
@@ -22,5 +23,7 @@ Modules\Threat\Engine.lua
 Modules\Threat\Bars.lua
 Modules\PullTimer\PullTimer.lua
 Modules\AutoMark\AutoMark.lua
+Modules\Plan\Plan.lua
+Modules\Plan\PlanUI.lua
 
 Config\Options.lua

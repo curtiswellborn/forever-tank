@@ -3,7 +3,7 @@
 Guide for coding agents (and humans) working on this repo. Read it before making changes. The product decisions below are settled; build to them rather than re-asking.
 
 ## What this is
-ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcraft: Forever**: threat bars, a pull timer and an auto-marker.
+ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcraft: Forever**: threat bars, a pull timer, a raid plan (tank assignments and a shared note) and an auto-marker.
 - Repo: https://github.com/curtiswellborn/forever-tank
 - The addon folder must be named `ForeverTank` to match `ForeverTank.toc`. The repo name doesn't matter.
 - If a `CLAUDE.local.md` or similar private notes file exists on your machine, read it too. Never commit it.
@@ -23,12 +23,17 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 - **TOC Interface:** `16001`.
 - **Project detection:** `WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18)`; Forever is project 18. `FT.isForever` holds it.
 - **Pull countdown:** `C_PartyInfo.DoCountdown(seconds)` works on Forever; `0` cancels. It needs group lead or assist; the tank in a dungeon-finder group is exempt. Unverified: whether a solo countdown displays.
-- **Threat:** `UnitDetailedThreatSituation(unit, mob)` exists. Classic-style clients return raw threat values scaled by 100.
+- **Secret values:** Forever runs the modern client. In combat many API results are "secret": addon code may store them and pass them to widgets (`FontString:SetText`, `StatusBar:SetValue`), but a boolean test, comparison or maths on one raises an error. A `~= nil` check is allowed. Check with `issecretvalue(v)` before using a value in logic.
+- **Threat:** every value from `UnitDetailedThreatSituation(unit, mob)` is secret in combat on Forever, so exact threat, lead and rank can't be computed. `UnitThreatSituation(unit, mob)` gives a plain 0-3 status (2 or 3 = that unit has aggro) and is what the engine decides with. Creature GUIDs from nameplates are plain in the open world. Classic-style clients return raw threat values scaled by 100.
 - **Combat lockdown:**
   - Secure frames can't be changed in combat: `SetAttribute`, `SetPoint`, `Show`/`Hide`, `SetScale`.
-  - Click-to-target must use `SecureUnitButtonTemplate` with `type1 = "target"` and a `unit` attribute (e.g. `nameplate3`).
+  - Click-to-target uses `SecureActionButtonTemplate` with `type1 = "target"`, `unit`/`unit1` attributes (e.g. `nameplate3`), `useOnKeyDown = false` and `RegisterForClicks("AnyUp")`.
+  - A frame anchored (`SetPoint`/`SetAllPoints`) to a protected frame becomes protected too, so calls like `EnableMouse` on it are blocked in combat. Anchor plain frames that must change in combat to something unprotected.
   - Make layout changes out of combat, or queue them until `PLAYER_REGEN_ENABLED`. `PLAYER_REGEN_DISABLED` handlers run just before lockdown starts.
-- **Raid markers:** `SetRaidTarget` is not protected. In a raid it needs lead or assist; in a party anyone can use it.
+- **Raid markers:** on Forever, addon code may not call `SetRaidTarget`: it raises `ADDON_ACTION_FORBIDDEN`, and a forbidden call can break other secure actions (such as using bag items) until a reload. The auto-marker therefore never calls it on Forever. On other clients it isn't protected; in a raid it needs lead or assist, in a party anyone can use it. `GetRaidTargetIndex(unit)` is secret in combat: only a `~= nil` check works, so the auto-marker remembers the GUID it marked.
+- **Addon messages and chat:** blocked during chat lockdown (boss encounters). Check `C_ChatInfo.InChatMessagingLockdown()` before sending and queue sends until it ends.
+- **Instances:** creature GUIDs can be secret in dungeons and raids. The threat engine then keys a mob by its nameplate (`plate:nameplateN`) or boss frame (`boss:bossN`); see `Threat:KeyFor`.
+- **Combat log:** addons may not register `COMBAT_LOG_EVENT_UNFILTERED` on Forever. The attempt raises `ADDON_ACTION_FORBIDDEN`, which `pcall` can't catch.
 - **Addon list icon:** `## IconTexture` in the .toc works on Forever.
 
 ## Feature decisions
@@ -36,6 +41,8 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 ### Threat bars
 - One stacked bar per mob in combat with the player or group, showing the mob name, a live rank (#1, #2, ...) that follows the sort order, the player's threat %, and the lead or deficit against the next-highest member (e.g. `+35%` / `-10%`).
 - Colours: green when the player holds aggro with a solid lead; yellow when the lead is below `warnThreshold` (default 20%); red when someone else has aggro, with their name in class colour so the tank knows whom to rescue.
+- When the game hides exact threat (see Secret values), the bars fall back to the threat status: green = tanking securely, yellow = tanking but someone is at or above your threat, red = lost. The % is shown through the widget only, and the lead and `warnThreshold` don't apply.
+- **Other tanks** (always on, no setting): a group member is a tank if they picked the Tank role or the raid leader made them Main Tank. A mob another tank holds is blue with their name, sorts below the player's own mobs and never triggers the aggro alert. A mob nobody in the group holds (e.g. another raid at a world boss) gets a neutral colour with the mob's target name, no alert. Without roles or Main Tank assignments, other players count as non-tanks.
 - Left-click targets the mob.
 - **In-combat behavior** (`threat.combatMode`):
   - `clickable` (default): bars keep their slot during combat, new mobs take an empty slot, values and colours update live, and clicking works.
@@ -52,8 +59,17 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 ### Auto-marker
 - On by default. Marks the player's own target, only while the player is in combat; retargeting before the pull never marks.
 - Marker is selectable, default Skull (8).
-- **Mode** (`autoMark.mode`): `whenFree` (default, mark only if no living hostile mob carries the marker, so taunt-swaps don't move it) or `follow` (the marker follows every new target in combat).
+- **Mode** (`autoMark.mode`): `whenFree` (default, mark only if no living hostile mob carries the marker, so taunt-swaps don't move it) or `follow` (the marker follows every new target in combat). In combat on Forever `whenFree` can only recognise the mob ForeverTank marked itself; a marker someone else placed mid-fight isn't seen.
 - Skips friendly units, players, dead units, critters and trivial mobs, and targets that already carry a different marker. Never spams errors when marking isn't allowed.
+
+### Raid plan
+- Up to 8 tank assignments (raid marker 1-8 or a label: Boss, Adds, Kite, then a tank name) and a free-text note (1000 characters).
+- Only the group leader or an assist can edit, send or post it; solo players can draft one.
+- Shared over AceComm (prefix `ForeverTank`, messages `PLAN` and `REQ`). A plan is accepted only from the leader or an assist and only if its revision is newer. Joining a group or a `/reload` in one asks for the current plan.
+- Sends made during chat lockdown are queued until it ends.
+- Viewer window (`/ft plan`, alias `/ft note`): a plain frame that can stay open during the fight, highlights rows naming the player, opens when a new plan arrives, and optionally at the pull.
+- Post to chat sends the plan to party or raid chat (`{rt8} Skull: Name`) for players without the addon.
+- Text from other players is shown literally (`|` escaped).
 
 ### Look and feel
 Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependency: when another addon has loaded it, its media shows up in the pickers. Built-in Blizzard media is always available.
@@ -62,14 +78,17 @@ Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependenc
 | Path | Purpose |
 |---|---|
 | `ForeverTank.toc` | Interface, SavedVariables (`ForeverTankDB`), file load order |
-| `embeds.xml` | loads Ace3 from `Libs/Ace3/` |
-| `Core/Core.lua` | AceAddon `FT` (also `_G.ForeverTank`), AceDB defaults (`FT.defaults`), `FT.version`, `/ft` commands, `FT:SetFeatureEnabled`, `FT:ApplySettings` |
+| `embeds.xml` | loads Ace3 from `Libs/Ace3/` (including AceComm and AceSerializer for the raid plan) |
+| `Core/Core.lua` | AceAddon `FT` (also `_G.ForeverTank`), AceDB defaults (`FT.defaults`; the raid plan itself is in `char.plan`), `FT.version`, `FT.title`, `/ft` commands, `FT:SetFeatureEnabled`, `FT:ApplySettings` |
+| `Core/Style.lua` | `FT.Style`: shared window look (dark panel, title bar, footer lock button, flat buttons). Every ForeverTank window uses it so they match. |
 | `Core/Media.lua` | `FT.Media`: built-in textures and fonts plus optional LibSharedMedia |
 | `Core/Launcher.lua` | addon compartment entry (globals named in the .toc) and minimap button via LibDataBroker + LibDBIcon when another addon has loaded them (not embedded: the official LibDBIcon is svn-only) |
 | `Modules/Threat/Engine.lua` | threat data engine (module `Threat`) |
 | `Modules/Threat/Bars.lua` | threat bars UI (child module `Threat.Bars`) |
 | `Modules/PullTimer/PullTimer.lua` | pull panel, `/ft pull`, permission checks |
 | `Modules/AutoMark/AutoMark.lua` | auto-marker |
+| `Modules/Plan/Plan.lua` | raid plan data, permissions, AceComm sync, send queue, post to chat (module `Plan`) |
+| `Modules/Plan/PlanUI.lua` | raid plan viewer window |
 | `Config/Options.lua` | AceConfig settings (`FT:OpenConfig()`) and AceDBOptions profiles |
 | `media/` | logo and banner sources (not packaged) and `icon64.tga` (addon list icon) |
 | `scripts/fetch-libs.ps1`, `scripts/fetch-libs.sh` | dev-only git fetch of Ace3 into `Libs/Ace3` |
@@ -90,4 +109,4 @@ Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependenc
 - SemVer tags: `vMAJOR.MINOR.PATCH`, with `-alpha.N` / `-beta.N` for test builds. Stay on `0.0.x` / `0.x` until the maintainer declares a public release (`v1.0.0`).
 - Pushing a tag runs `.github/workflows/release.yml`: the BigWigs packager fetches the `.pkgmeta` externals, replaces `@project-version@` in the .toc, and publishes `ForeverTank-<tag>-forever.zip` on GitHub Releases.
 - Players install by unzipping that release into their AddOns folder (see README). No custom installers.
-- In a dev checkout the version shows as `dev`.
+- In a dev checkout `FT.version` is `dev`, and tooltips and the settings title show just "ForeverTank" (`FT.title`).

@@ -17,6 +17,8 @@ FT.version = GetMetadata and GetMetadata(addonName, "Version") or "dev"
 if FT.version:find("@", 1, true) then
 	FT.version = "dev"
 end
+-- Name shown in tooltips and the settings title: a dev checkout shows no version.
+FT.title = FT.version == "dev" and "ForeverTank" or ("ForeverTank " .. FT.version)
 
 -- Modules read self.db.profile.<section>.
 FT.defaults = {
@@ -36,7 +38,7 @@ FT.defaults = {
 			scale = 1,
 			locked = false,
 			groupOnly = false, -- show only while in a group
-			hideOutOfCombat = true,
+			hideOutOfCombat = false,
 			position = nil, -- { point, relativePoint, x, y }
 			-- appearance
 			texture = "Blizzard",
@@ -57,8 +59,27 @@ FT.defaults = {
 			groupOnly = true,
 			debug = false,
 		},
+		plan = {
+			enabled = true,
+			shown = false, -- viewer window open
+			locked = false,
+			openOnReceive = true, -- open the viewer when a new plan arrives
+			showAtPull = false, -- open the viewer when combat starts (if there's a plan)
+			width = 240,
+			height = 200,
+			position = nil,
+		},
 		minimap = {
 			hide = false, -- LibDBIcon also stores the button position here
+		},
+	},
+	char = {
+		-- The current raid plan (see Modules/Plan/Plan.lua). Per character so it survives /reload.
+		plan = {
+			rev = 0,
+			author = nil,
+			rows = {}, -- [i] = { target = "m8" | "boss" | "adds" | "kite", tank = "Name" }
+			note = "",
 		},
 	},
 }
@@ -68,6 +89,7 @@ FT.features = {
 	threat = "Threat",
 	pull = "PullTimer",
 	autoMark = "AutoMark",
+	plan = "Plan",
 }
 
 -- Accepted spellings for /ft toggle.
@@ -78,6 +100,8 @@ local FEATURE_ALIASES = {
 	mark = "autoMark",
 	automark = "autoMark",
 	marker = "autoMark",
+	plan = "plan",
+	note = "plan",
 }
 
 function FT:OnInitialize()
@@ -144,8 +168,10 @@ local HELP = {
 	"  /ft config  - open settings",
 	"  /ft pull [seconds]  - start a pull countdown (no number = custom time; 0 or 'cancel' stops it)",
 	"  /ft lock  - lock or unlock the threat bars and pull panel",
-	"  /ft toggle <threat|pull|mark>  - enable or disable a feature",
-	"  /ft threat [watch]  - print tracked mobs (watch: every 2s in combat)",
+	"  /ft toggle <threat|pull|mark|plan>  - enable or disable a feature",
+	"  /ft threat [watch|probe]  - print tracked mobs (watch: every 2s in combat; probe: what the game shows for your target)",
+	"  /ft plan [send|post]  - show the raid plan; send it to the group or post it in chat (leader or assist)",
+	"  /ft debug mark  - print why the auto-marker marks or skips",
 }
 
 function FT:SlashCommand(input)
@@ -158,29 +184,45 @@ function FT:SlashCommand(input)
 	elseif cmd == "toggle" then
 		local key = arg and FEATURE_ALIASES[arg]
 		if not key then
-			return self:Print("Usage: /ft toggle <threat|pull|mark>")
+			return self:Print("Usage: /ft toggle <threat|pull|mark|plan>")
 		end
 		local on = not self.db.profile[key].enabled
 		self:SetFeatureEnabled(key, on)
 		return self:Print(format("%s %s.", self.features[key], on and "enabled" or "disabled"))
 	elseif cmd == "lock" then
 		local profile = self.db.profile
-		local lock = not (profile.threat.locked and profile.pull.locked)
+		local lock = not (profile.threat.locked and profile.pull.locked and profile.plan.locked)
 		profile.threat.locked = lock
 		profile.pull.locked = lock
+		profile.plan.locked = lock
 		self:ApplySettings()
-		return self:Print(lock and "Frames locked." or "Frames unlocked: drag them to move, then /ft lock.")
+		self:Print(lock and "Frames locked." or "Frames unlocked: drag them to move, then /ft lock.")
+		local bars = self:GetModule("Threat"):GetModule("Bars", true)
+		if lock and bars and bars:IsEnabled() then
+			bars:NoteHidden()
+		end
+		return
 	elseif cmd == "pull" then
 		local pull = self:GetModule("PullTimer")
 		if not pull:IsEnabled() then
 			return self:Print("Pull timer is disabled. /ft toggle pull to enable it.")
 		end
 		return pull:Start(arg)
+	elseif cmd == "plan" or cmd == "note" then
+		local plan = self:GetModule("Plan")
+		if not plan:IsEnabled() then
+			return self:Print("Raid plan is disabled. /ft toggle plan to enable it.")
+		end
+		return plan:SlashCommand(arg)
+	elseif cmd == "debug" and arg and FEATURE_ALIASES[arg] == "autoMark" then
+		local section = self.db.profile.autoMark
+		section.debug = not section.debug
+		return self:Print("Auto-marker debug " .. (section.debug and "on: it prints why it marks or skips." or "off."))
 	elseif cmd == "config" or cmd == "options" then
 		return self:OpenConfig()
 	end
 
-	print(format("|cff66ccffForeverTank|r %s commands:", self.version))
+	print(format("|cff66ccff%s|r commands:", self.title))
 	for _, line in ipairs(HELP) do
 		print(line)
 	end

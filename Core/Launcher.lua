@@ -24,7 +24,7 @@ local function OnClick(mouseButton)
 end
 
 local function FillTooltip(tooltip)
-	tooltip:AddLine("ForeverTank " .. FT.version)
+	tooltip:AddLine(FT.title)
 	tooltip:AddLine("|cffffffffLeft-click:|r settings", 0.8, 0.8, 0.8)
 	tooltip:AddLine("|cffffffffRight-click:|r lock / unlock frames", 0.8, 0.8, 0.8)
 end

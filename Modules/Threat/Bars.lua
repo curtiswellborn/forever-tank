@@ -4,7 +4,7 @@
 -- Stacked bars, one per tracked mob, fed by the threat engine (Engine.lua).
 --
 -- How clicking works with combat lockdown:
---   Each bar slot has a secure click button (SecureUnitButtonTemplate, type1 = "target") at a
+--   Each bar slot has a secure click button (SecureActionButtonTemplate, type1 = "target") at a
 --   fixed position. Its "unit" attribute can only be changed out of combat, so slots are bound
 --   ahead of time to nearby hostile nameplates, and re-bound at the pull with engaged mobs first.
 --   On top of each secure button sits a plain display bar. When the mob shown in a slot is not
@@ -28,16 +28,29 @@ local UnitAffectingCombat, UnitClassification, UnitCreatureType, UnitIsUnit = Un
 local RegisterStateDriver, PlaySound, GetTime = RegisterStateDriver, PlaySound, GetTime
 local format, floor, max, ipairs, pairs, wipe, sort, tinsert = string.format, math.floor, math.max, ipairs, pairs, wipe, table.sort, table.insert
 
+local issecretvalue = issecretvalue or function()
+	return false
+end
+
+-- The key the engine uses for this unit's mob (GUID, or nameplate token when the GUID is hidden).
+local function PlainGUID(unit)
+	return Threat:KeyFor(unit)
+end
+
 local MAX_NAMEPLATES = 40
+local TARGET_BORDER = 2 -- px
 local PREBIND_DELAY = 0.2
 local SOUND_COOLDOWN = 1.5
 
 local COLOR_SAFE = { 0.15, 0.7, 0.2 }
 local COLOR_WARN = { 0.95, 0.7, 0.1 }
 local COLOR_LOST = { 0.85, 0.15, 0.15 }
+local COLOR_UNKNOWN = { 0.45, 0.45, 0.45 }
+local COLOR_TANKED = { 0.2, 0.45, 0.95 } -- another tank in the group has it
+local COLOR_OUTSIDE = { 0.5, 0.4, 0.6 } -- someone outside the group has it
 
 local db
-local anchor, title, hint
+local anchor, title, hint, empty
 local secure = {} -- slot -> secure click button
 local visual = {} -- slot -> display bar
 local boundUnit = {} -- slot -> unit token set on the secure button
@@ -75,50 +88,137 @@ end
 -- Frames
 ---------------------------------------------------------------------------
 
+local Style = FT.Style
+local TITLE_H, FOOTER_H, PAD = Style.TITLE_H, Style.FOOTER_H, Style.PAD
+local MIN_WIDTH, MAX_WIDTH, MAX_ROWS = 80, 500, 20
+local GRIP_TEXTURE = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
+local chrome -- title bar, footer and lock button from Style:SkinWindow
+local grips = {}
+local sizing = false
+
+-- The display bars must not be anchored to the secure window or buttons: a frame anchored to a
+-- protected frame becomes protected itself, and then EnableMouse (used to let clicks through)
+-- is blocked in combat. So they hang off `mirror`, a plain frame that copies the window's
+-- position. The window can't move in combat, so the copy stays exact.
+local mirror
+local mirrorLeft, mirrorTop, mirrorW, mirrorH
+
+local function SyncMirror()
+	local left, top = anchor:GetLeft(), anchor:GetTop()
+	if not left or not top then
+		return
+	end
+	local w, h = anchor:GetSize()
+	if left ~= mirrorLeft or top ~= mirrorTop or w ~= mirrorW or h ~= mirrorH then
+		mirrorLeft, mirrorTop, mirrorW, mirrorH = left, top, w, h
+		mirror:ClearAllPoints()
+		-- mirror is a child of the window, so it shares its scale and these offsets line up
+		mirror:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+		mirror:SetSize(w, h)
+	end
+end
+
+local function Clamp(value, low, high)
+	return math.min(math.max(value, low), high)
+end
+
+local function CreateGrip(corner)
+	local grip = CreateFrame("Button", nil, anchor)
+	grip:SetSize(14, 14)
+	grip:SetPoint(corner, anchor, corner, 0, 0)
+	grip:SetFrameLevel(anchor:GetFrameLevel() + 10)
+	grip:SetNormalTexture(GRIP_TEXTURE .. "Up")
+	grip:SetHighlightTexture(GRIP_TEXTURE .. "Highlight")
+	grip:SetPushedTexture(GRIP_TEXTURE .. "Down")
+	if corner == "BOTTOMLEFT" then -- mirror the right-hand grip art
+		grip:GetNormalTexture():SetTexCoord(1, 0, 0, 1)
+		grip:GetHighlightTexture():SetTexCoord(1, 0, 0, 1)
+		grip:GetPushedTexture():SetTexCoord(1, 0, 0, 1)
+	end
+	grip:SetScript("OnMouseDown", function()
+		if not InCombatLockdown() and not db.locked then
+			sizing = true
+			anchor:StartSizing(corner)
+		end
+	end)
+	grip:SetScript("OnMouseUp", function()
+		if sizing then
+			anchor:StopMovingOrSizing()
+			sizing = false
+			Bars:FinishResize()
+		end
+	end)
+	grips[#grips + 1] = grip
+end
+
 local function CreateAnchor()
 	anchor = CreateFrame("Frame", "ForeverTankThreatFrame", UIParent, "SecureHandlerStateTemplate")
 	anchor:SetMovable(true)
+	anchor:SetResizable(true)
 	anchor:SetClampedToScreen(true)
 	anchor:SetFrameStrata("MEDIUM")
-
-	-- Drag handle, shown only while unlocked.
-	title = CreateFrame("Frame", nil, anchor)
-	title:SetHeight(18)
-	title:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 2)
-	title:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 2)
-	title:EnableMouse(true)
-	title:RegisterForDrag("LeftButton")
-	title:SetScript("OnDragStart", function()
-		if not InCombatLockdown() and not db.locked then
-			anchor:StartMoving()
+	anchor:SetScript("OnSizeChanged", function()
+		if sizing then
+			Bars:ResizeFromFrame()
 		end
 	end)
-	title:SetScript("OnDragStop", function()
-		anchor:StopMovingOrSizing()
-		Bars:SavePosition()
-	end)
-	local bg = title:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0.1, 0.3, 0.5, 0.8)
-	title.text = title:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	title.text:SetPoint("CENTER")
-	title.text:SetText("Threat bars: drag here, then /ft lock")
+
+	chrome = Style:SkinWindow(anchor, {
+		title = "Threat",
+		canMove = function()
+			return not InCombatLockdown() and not db.locked
+		end,
+		onMoved = function()
+			Bars:SavePosition()
+		end,
+		onLock = function()
+			Bars:ToggleLock()
+		end,
+	})
+	title = chrome.title
+
+	mirror = CreateFrame("Frame", nil, anchor)
+	mirror:SetScript("OnUpdate", SyncMirror) -- follows drags and UI scale changes; cheap when idle
 
 	-- Live-sort hint: clicks are off in combat.
-	hint = anchor:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	hint:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 2)
-	hint:SetText("click-to-target off in combat")
+	hint = title:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	hint:SetPoint("RIGHT", -6, 0)
+	hint:SetText("no clicks in combat")
 	hint:Hide()
+
+	-- Shown in a locked window with no bars, so it doesn't look broken.
+	empty = anchor:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	empty:SetPoint("CENTER", 0, (FOOTER_H - TITLE_H) / 2)
+	empty:Hide()
+
+	CreateGrip("BOTTOMLEFT")
+	CreateGrip("BOTTOMRIGHT")
 end
 
 local function CreateSlot(i)
-	local button = CreateFrame("Button", "ForeverTankThreatClick" .. i, anchor, "SecureUnitButtonTemplate")
-	button:RegisterForClicks("LeftButtonUp")
+	local button = CreateFrame("Button", "ForeverTankThreatClick" .. i, anchor, "SecureActionButtonTemplate")
+	-- Act on the mouse-up only, with useOnKeyDown set explicitly.
+	button:RegisterForClicks("AnyUp")
+	button:SetAttribute("useOnKeyDown", false)
 	button:SetAttribute("type1", "target")
 	button:SetFrameLevel(anchor:GetFrameLevel() + 1)
+	-- /ft threat click turns this on: logs every click the secure button receives.
+	button:HookScript("OnClick", function(self, mouseButton, down)
+		if Bars.logClicks then
+			-- Hooks run after the secure handler, so this shows whether the click targeted the unit.
+			local unit = self:GetAttribute("unit")
+			local targeted = unit and UnitExists(unit) and UnitIsUnit("target", unit)
+			if issecretvalue(targeted) then
+				targeted = "hidden"
+			end
+			FT:Print(format("click on slot %d: %s %s, unit %s (exists %s), type1 %s, target is that unit: %s", i,
+				tostring(mouseButton), down and "down" or "up", tostring(unit), tostring(unit and UnitExists(unit)),
+				tostring(self:GetAttribute("type1")), tostring(targeted)))
+		end
+	end)
 	secure[i] = button
 
-	local v = CreateFrame("Frame", nil, anchor)
+	local v = CreateFrame("Frame", "ForeverTankThreatBar" .. i, anchor)
 	v:SetFrameLevel(anchor:GetFrameLevel() + 5)
 	v:EnableMouse(true) -- swallows clicks until the slot is safe to click through
 	v.bg = v:CreateTexture(nil, "BACKGROUND")
@@ -139,6 +239,28 @@ local function CreateSlot(i)
 	v.left:SetPoint("RIGHT", v.noclick, "LEFT", -4, 0)
 	v.left:SetJustifyH("LEFT")
 	v.left:SetWordWrap(false)
+
+	-- Border around the bar of the player's current target.
+	v.border = {}
+	for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+		local edge = v.bar:CreateTexture(nil, "OVERLAY", nil, 7)
+		edge:SetColorTexture(1, 0.85, 0.1, 1)
+		edge:Hide()
+		v.border[side] = edge
+	end
+	local b = v.border
+	b.TOP:SetPoint("TOPLEFT")
+	b.TOP:SetPoint("TOPRIGHT")
+	b.TOP:SetHeight(TARGET_BORDER)
+	b.BOTTOM:SetPoint("BOTTOMLEFT")
+	b.BOTTOM:SetPoint("BOTTOMRIGHT")
+	b.BOTTOM:SetHeight(TARGET_BORDER)
+	b.LEFT:SetPoint("TOPLEFT")
+	b.LEFT:SetPoint("BOTTOMLEFT")
+	b.LEFT:SetWidth(TARGET_BORDER)
+	b.RIGHT:SetPoint("TOPRIGHT")
+	b.RIGHT:SetPoint("BOTTOMRIGHT")
+	b.RIGHT:SetWidth(TARGET_BORDER)
 
 	v.flash = v.bar:CreateTexture(nil, "OVERLAY")
 	v.flash:SetAllPoints()
@@ -196,7 +318,49 @@ function Bars:ApplyVisibility()
 		condition = "show"
 	end
 	RegisterStateDriver(anchor, "visibility", condition)
-	title:SetShown(not db.locked)
+	for _, grip in ipairs(grips) do
+		grip:SetShown(not db.locked)
+	end
+	Style:SetLocked(chrome, db.locked)
+end
+
+local function WindowHeight(rows)
+	return TITLE_H + FOOTER_H + 2 * PAD + rows * db.barHeight + (rows - 1) * db.spacing
+end
+
+-- Positions the slots inside the window (out of combat only).
+function Bars:LayoutSlots()
+	local n, w, h, gap = db.maxBars, db.barWidth, db.barHeight, db.spacing
+	slotCount = n
+	SyncMirror()
+	for i = 1, max(n, #secure) do
+		if i <= n then
+			if not secure[i] then
+				CreateSlot(i)
+			end
+			local button, v = secure[i], visual[i]
+			local offset = (i - 1) * (h + gap)
+			button:ClearAllPoints()
+			v:ClearAllPoints()
+			if db.growUp then
+				button:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", PAD, FOOTER_H + PAD + offset)
+				v:SetPoint("BOTTOMLEFT", mirror, "BOTTOMLEFT", PAD, FOOTER_H + PAD + offset)
+			else
+				button:SetPoint("TOPLEFT", anchor, "TOPLEFT", PAD, -(TITLE_H + PAD + offset))
+				v:SetPoint("TOPLEFT", mirror, "TOPLEFT", PAD, -(TITLE_H + PAD + offset))
+			end
+			button:SetSize(w, h)
+			button:Show()
+			v:SetSize(w, h)
+			v:Show()
+		else
+			self:Bind(i, nil)
+			secure[i]:Hide()
+			visual[i]:Hide()
+			slotGUID[i] = nil
+		end
+	end
+	self:ApplyLooks()
 end
 
 function Bars:ApplyLayout()
@@ -206,10 +370,16 @@ function Bars:ApplyLayout()
 	end
 	layoutPending = false
 
-	slotCount = db.maxBars
-	local n, w, h, gap = db.maxBars, db.barWidth, db.barHeight, db.spacing
 	anchor:SetScale(db.scale)
-	anchor:SetSize(w, n * h + (n - 1) * gap)
+	anchor:SetSize(db.barWidth + 2 * PAD, WindowHeight(db.maxBars))
+	local minW, minH = MIN_WIDTH + 2 * PAD, WindowHeight(1)
+	local maxW, maxH = MAX_WIDTH + 2 * PAD, WindowHeight(MAX_ROWS)
+	if anchor.SetResizeBounds then
+		anchor:SetResizeBounds(minW, minH, maxW, maxH)
+	else
+		anchor:SetMinResize(minW, minH)
+		anchor:SetMaxResize(maxW, maxH)
+	end
 	anchor:ClearAllPoints()
 	local p = db.position
 	if p then
@@ -218,35 +388,45 @@ function Bars:ApplyLayout()
 		anchor:SetPoint("CENTER", UIParent, "CENTER", 320, 0)
 	end
 
-	for i = 1, max(n, #secure) do
-		if i <= n then
-			if not secure[i] then
-				CreateSlot(i)
-			end
-			local button, v = secure[i], visual[i]
-			local offset = (i - 1) * (h + gap)
-			button:ClearAllPoints()
-			if db.growUp then
-				button:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", 0, offset)
-			else
-				button:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, -offset)
-			end
-			button:SetSize(w, h)
-			button:Show()
-			v:SetAllPoints(button)
-			v:Show()
-		else
-			self:Bind(i, nil)
-			secure[i]:Hide()
-			visual[i]:Hide()
-			slotGUID[i] = nil
-		end
-	end
-
-	self:ApplyLooks()
+	self:LayoutSlots()
 	self:ApplyVisibility()
 	self:Prebind(false)
 	self:Render()
+end
+
+-- While dragging a grip: width sets the bar width, height sets how many bars fit.
+function Bars:ResizeFromFrame()
+	local w, h = anchor:GetSize()
+	db.barWidth = Clamp(floor(w - 2 * PAD + 0.5), MIN_WIDTH, MAX_WIDTH)
+	local rowHeight = db.barHeight + db.spacing
+	db.maxBars = Clamp(floor((h - TITLE_H - FOOTER_H - 2 * PAD + db.spacing) / rowHeight), 1, MAX_ROWS)
+	self:LayoutSlots()
+	self:Render()
+end
+
+function Bars:FinishResize()
+	self:SavePosition()
+	self:ApplyLayout() -- snap to whole rows
+	LibStub("AceConfigRegistry-3.0"):NotifyChange("ForeverTank")
+end
+
+function Bars:ToggleLock()
+	if InCombatLockdown() then
+		FT:Print("The threat window can't be locked or unlocked in combat.")
+		return
+	end
+	db.locked = not db.locked
+	self:ApplyVisibility()
+	self:Render()
+	self:NoteHidden()
+	LibStub("AceConfigRegistry-3.0"):NotifyChange("ForeverTank")
+end
+
+-- Explains why a just-locked window vanished.
+function Bars:NoteHidden()
+	if db.locked and db.hideOutOfCombat and not InCombatLockdown() then
+		FT:Print("Threat window locked. It's hidden until combat (Threat bars > \"Hide when not in combat\").")
+	end
 end
 
 function Bars:ApplySettings()
@@ -272,17 +452,26 @@ function Bars:Bind(i, unit)
 	end
 	if boundUnit[i] ~= unit then
 		button:SetAttribute("unit", unit)
+		button:SetAttribute("unit1", unit)
 		boundUnit[i] = unit
 	end
-	boundGUID[i] = unit and UnitGUID(unit) or nil
+	boundGUID[i] = unit and PlainGUID(unit) or nil
 end
 
 local function IsCandidate(unit)
-	if not UnitExists(unit) or UnitIsPlayer(unit) or UnitIsDead(unit) or not UnitCanAttack("player", unit) then
+	if not UnitExists(unit) or Threat.IsTrue(UnitIsPlayer(unit)) or Threat.IsTrue(UnitIsDead(unit))
+		or not Threat.IsTrue(UnitCanAttack("player", unit), true) then
 		return false
 	end
 	local class = UnitClassification(unit)
-	return class ~= "trivial" and class ~= "minus" and UnitCreatureType(unit) ~= "Critter"
+	if issecretvalue(class) then
+		class = nil
+	end
+	local creature = UnitCreatureType(unit) -- can be secret on Forever: then assume not a critter
+	if issecretvalue(creature) then
+		creature = nil
+	end
+	return class ~= "trivial" and class ~= "minus" and creature ~= "Critter"
 end
 
 local candidates, engaged = {}, {}
@@ -311,7 +500,7 @@ function Bars:Prebind(atPull)
 					targetPlate = unit
 				else
 					candidates[#candidates + 1] = unit
-					engaged[unit] = atPull and UnitAffectingCombat(unit) and true or false
+					engaged[unit] = atPull and Threat.IsTrue(UnitAffectingCombat(unit), true) or false
 				end
 			end
 		end
@@ -352,8 +541,9 @@ local function FindSlot(guid)
 			return i
 		end
 	end
-	for i = 1, n do -- the first slot not reserved for anyone
-		if not slotGUID[i] and not boundGUID[i] then
+	for i = 1, n do -- the first empty slot not reserved for a mob that is in the fight
+		local reserved = boundGUID[i]
+		if not slotGUID[i] and not (reserved and byGUID[reserved]) then
 			return i
 		end
 	end
@@ -402,7 +592,8 @@ local function ClassHex(class)
 end
 
 local function AggroAlert(v, mob)
-	if wasHolding[mob.guid] and not mob.aggroIsPlayer and mob.aggroUnit then
+	-- No alert when another tank takes it (a taunt swap) or someone outside the group has it.
+	if wasHolding[mob.guid] and not mob.aggroIsPlayer and mob.aggroUnit and not mob.aggroIsTank then
 		v.flashAnim:Stop()
 		v.flashAnim:Play()
 		local now = GetTime()
@@ -416,28 +607,62 @@ local function AggroAlert(v, mob)
 	end
 end
 
+-- Sets text that may contain secret values (the game lets widgets show them, but addon code
+-- can't read them). Returns false if the game refused.
+local function SafeText(fs, fmt, ...)
+	local ok, text = pcall(format, fmt, ...)
+	return ok and pcall(fs.SetText, fs, text) or false
+end
+
+local STATE_COLOR = {
+	held = COLOR_SAFE,
+	close = COLOR_WARN,
+	lost = COLOR_LOST,
+	tanked = COLOR_TANKED,
+	outside = COLOR_OUTSIDE,
+	unknown = COLOR_UNKNOWN,
+}
+local STATE_TEXT = { held = "tanking", close = "losing it", lost = "lost", tanked = "tank", outside = "other group", unknown = "" }
+
 local function Fill(v, mob, rank)
-	local color
-	if not mob.aggroIsPlayer then
-		color = COLOR_LOST
-	elseif mob.leadPct < db.warnThreshold then
-		color = COLOR_WARN
-	else
-		color = COLOR_SAFE
-	end
+	local color = STATE_COLOR[mob.state] or COLOR_UNKNOWN
 	v.bar:SetStatusBarColor(color[1], color[2], color[3])
 
 	-- Full bar = safe. While tanking the fill is the lead; otherwise how close you are to
-	-- taking the mob back.
-	local fill = mob.aggroIsPlayer and mob.leadPct or mob.playerScaledPct
-	v.bar:SetValue(max(fill or 0, 3))
-
-	local name = mob.name
-	if not mob.aggroIsPlayer and mob.aggroName then
-		name = format("%s |cff%s» %s|r", name, ClassHex(mob.aggroClass), mob.aggroName)
+	-- taking the mob back. Without exact numbers a held mob is full, and a lost one shows your
+	-- threat % (handed straight to the bar, which may show a hidden value).
+	if mob.leadPct then
+		local fill = mob.aggroIsPlayer and mob.leadPct or mob.playerScaledPct
+		v.bar:SetValue(max(fill or 0, 3))
+	elseif mob.aggroIsPlayer then
+		v.bar:SetValue(100)
+	elseif mob.playerScaledPct == nil or not pcall(v.bar.SetValue, v.bar, mob.playerScaledPct) then
+		v.bar:SetValue(3)
 	end
-	v.left:SetText(format("#%d %s", rank, name))
-	v.right:SetText(format("%.0f%%  %+.0f%%", mob.playerScaledPct or 0, mob.leadPct or 0))
+
+	-- Who has it: class colour for group members, plain grey for someone outside the group.
+	-- The name may be secret, so it only goes through SafeText.
+	local hex, holderName = "", nil
+	if not mob.aggroIsPlayer and mob.aggroName ~= nil then
+		hex = mob.aggroUnit and ClassHex(mob.aggroClass) or "aaaaaa"
+		holderName = mob.aggroName
+	end
+	local shown
+	if holderName ~= nil then
+		shown = SafeText(v.left, "#%d %s |cff%s» %s|r", rank, mob.name, hex, holderName)
+			or SafeText(v.left, "#%d %s", rank, mob.name)
+	else
+		shown = SafeText(v.left, "#%d %s", rank, mob.name)
+	end
+	if not shown then
+		v.left:SetText(format("#%d ?", rank))
+	end
+
+	if mob.leadPct then
+		v.right:SetText(format("%.0f%%  %+.0f%%", mob.playerScaledPct or 0, mob.leadPct))
+	elseif mob.playerScaledPct == nil or not SafeText(v.right, "%.0f%%", mob.playerScaledPct) then
+		v.right:SetText(STATE_TEXT[mob.state] or "")
+	end
 
 	if db.aggroAlert then
 		AggroAlert(v, mob)
@@ -446,10 +671,17 @@ local function Fill(v, mob, rank)
 end
 
 local PREVIEW = {
-	{ name = "Example: held", aggroIsPlayer = true, leadPct = 62, playerScaledPct = 100 },
-	{ name = "Example: close", aggroIsPlayer = true, leadPct = 12, playerScaledPct = 100 },
-	{ name = "Example: lost", aggroIsPlayer = false, aggroName = "Healer", aggroClass = "PRIEST", leadPct = -25, playerScaledPct = 75 },
+	{ name = "Example: held", state = "held", aggroIsPlayer = true, leadPct = 62, playerScaledPct = 100 },
+	{ name = "Example: close", state = "close", aggroIsPlayer = true, leadPct = 12, playerScaledPct = 100 },
+	{ name = "Example: lost", state = "lost", aggroIsPlayer = false, aggroUnit = "party1", aggroName = "Healer", aggroClass = "PRIEST", leadPct = -25, playerScaledPct = 75 },
+	{ name = "Example: other tank", state = "tanked", aggroIsPlayer = false, aggroIsTank = true, aggroUnit = "party2", aggroName = "Tank", aggroClass = "WARRIOR", playerScaledPct = 40 },
 }
+
+local function SetTargeted(v, targeted)
+	for _, edge in pairs(v.border) do
+		edge:SetShown(targeted)
+	end
+end
 
 local function SetClickable(v, clickable)
 	v:EnableMouse(not clickable)
@@ -475,6 +707,7 @@ function Bars:Render()
 	end
 
 	local preview = not db.locked and #mobs == 0 and not inCombat
+	local targetGUID = PlainGUID("target")
 	for i = 1, slotCount do
 		local v = visual[i]
 		local mob
@@ -488,7 +721,8 @@ function Bars:Render()
 			v:SetAlpha(1)
 			Fill(v, mob, rank[mob.guid])
 			local unit = boundUnit[i]
-			SetClickable(v, not live and unit ~= nil and UnitGUID(unit) == mob.guid)
+			SetClickable(v, not live and unit ~= nil and PlainGUID(unit) == mob.guid)
+			SetTargeted(v, targetGUID ~= nil and targetGUID == mob.guid)
 		elseif preview then
 			local sample = PREVIEW[(i - 1) % #PREVIEW + 1]
 			sample.guid = "preview" .. i
@@ -499,17 +733,63 @@ function Bars:Render()
 			db.aggroAlert = savedAlert
 			SetClickable(v, false)
 			v.noclick:Hide()
+			SetTargeted(v, i == 1) -- shows what the target border looks like
 		else
 			v:SetAlpha(0)
 			SetClickable(v, false)
+			SetTargeted(v, false)
 		end
 	end
 	hint:SetShown(live and db.locked and inCombat and #mobs > 0)
+	empty:SetText(inCombat and "No mobs on your threat table" or "Waiting for combat")
+	empty:SetShown(#mobs == 0 and not preview)
 end
 
 ---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
+
+---------------------------------------------------------------------------
+-- /ft threat click: why a click does or doesn't target (hover a bar, then run it)
+---------------------------------------------------------------------------
+
+local function FrameName(frame)
+	if not frame then
+		return "nothing"
+	end
+	return frame.GetDebugName and frame:GetDebugName() or frame:GetName() or tostring(frame)
+end
+
+function Bars:DebugClicks()
+	if not anchor then
+		return FT:Print("Threat bars aren't built yet.")
+	end
+	self.logClicks = true
+	local foci = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }
+	local names = {}
+	for _, frame in ipairs(foci) do
+		names[#names + 1] = FrameName(frame)
+	end
+	FT:Print(format("Under the mouse: %s", #names > 0 and table.concat(names, ", ") or "nothing"))
+	FT:Print(format("In combat: %s, KeyDown setting: %s. Click logging is on until /reload.", tostring(InCombatLockdown()), tostring(GetCVar and GetCVar("ActionButtonUseKeyDown"))))
+	for i = 1, slotCount do
+		local v, button = visual[i], secure[i]
+		local unit = button:GetAttribute("unit")
+		local guid = unit and PlainGUID(unit)
+		local mob = slotGUID[i] and Threat:GetMobs() and byGUID[slotGUID[i]]
+		print(format("  slot %d: mob %s | unit %s (%s) | type1 %s | button shown %s visible %s protected %s | bar mouse %s protected %s",
+			i,
+			mob and "yes" or "-",
+			tostring(unit),
+			unit and (guid and (mob and guid == mob.guid and "matches" or "other mob") or "no unit") or "-",
+			tostring(button:GetAttribute("type1")),
+			tostring(button:IsShown()),
+			tostring(button:IsVisible()),
+			tostring(button:IsProtected()),
+			tostring(v:IsMouseEnabled()),
+			tostring(v:IsProtected())))
+	end
+end
 
 function Bars:OnThreatUpdate()
 	self:Render()
@@ -543,6 +823,11 @@ function Bars:OnUnitsChanged()
 	end
 end
 
+function Bars:PLAYER_TARGET_CHANGED()
+	self:Render() -- move the target border right away
+	self:OnUnitsChanged()
+end
+
 function Bars:OnEnable()
 	db = FT.db.profile.threat
 	if not anchor then
@@ -554,7 +839,7 @@ function Bars:OnEnable()
 	self:RegisterEvent("PLAYER_REGEN_ENABLED")
 	self:RegisterEvent("NAME_PLATE_UNIT_ADDED", "OnUnitsChanged")
 	self:RegisterEvent("NAME_PLATE_UNIT_REMOVED", "OnUnitsChanged")
-	self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnUnitsChanged")
+	self:RegisterEvent("PLAYER_TARGET_CHANGED")
 	RunOutOfCombat(function()
 		if Bars:IsEnabled() then
 			Bars:ApplyLayout()
