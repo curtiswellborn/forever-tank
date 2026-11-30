@@ -27,6 +27,7 @@ local MAX_TANK = 48
 local CHAT_CHUNK = 250
 local REQUEST_DELAY = 3 -- seconds after joining a group before asking for the plan
 local RETRY_INTERVAL = 5 -- seconds between tries to flush a queued send
+local REPLY_INTERVAL = 5 -- answer plan requests at most this often (seconds)
 
 Plan.MAX_ROWS = MAX_ROWS
 Plan.MAX_NOTE = MAX_NOTE
@@ -280,6 +281,29 @@ end
 
 local lastPlanAt = 0 -- GetTime() of the last PLAN message seen from someone else
 
+-- Answers plan requests at most once every REPLY_INTERVAL seconds: when a raid forms, many
+-- players ask at once, and one send reaches them all.
+local lastReplyAt, replyPending = -REPLY_INTERVAL, false
+
+local function SendReply()
+	replyPending = false
+	lastReplyAt = GetTime()
+	Plan:Broadcast()
+end
+
+local function ReplyToRequest()
+	if replyPending then
+		return -- a reply is already scheduled and will cover this request
+	end
+	local wait = lastReplyAt + REPLY_INTERVAL - GetTime()
+	if wait <= 0 then
+		SendReply()
+	else
+		replyPending = true
+		C_Timer.After(wait, SendReply)
+	end
+end
+
 function Plan:Request()
 	local channel = GroupChannel()
 	if channel and not self:InLockdown() then
@@ -333,13 +357,13 @@ function Plan:OnCommReceived(prefix, message, _, sender)
 			return
 		end
 		if UnitIsGroupLeader("player") then
-			self:Broadcast()
+			ReplyToRequest()
 		else
 			-- An assist answers only if nobody else (the leader) did in the meantime.
 			local asked = GetTime()
 			C_Timer.After(1 + random() * 2, function()
 				if lastPlanAt < asked then
-					Plan:Broadcast()
+					ReplyToRequest()
 				end
 			end)
 		end

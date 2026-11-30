@@ -66,7 +66,7 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 ### Raid plan
 - Up to 8 tank assignments (raid marker 1-8 or a label: Boss, Adds, Kite, then a tank name) and a free-text note (1000 characters).
 - Only the group leader or an assist can edit, send or post it; solo players can draft one.
-- Shared over AceComm (prefix `ForeverTank`, messages `PLAN` and `REQ`). A plan is accepted only from the leader or an assist and only if its revision is newer. Joining a group or a `/reload` in one asks for the current plan.
+- Shared over AceComm (prefix `ForeverTank`, messages `PLAN` and `REQ`). A plan is accepted only from the leader or an assist and only if its revision is newer. Joining a group or a `/reload` in one asks for the current plan. Requests are answered at most once every 5 seconds, so a forming raid gets one send instead of dozens.
 - Sends made during chat lockdown are queued until it ends.
 - Viewer window (`/ft plan`, alias `/ft note`): a plain frame that can stay open during the fight, highlights rows naming the player, opens when a new plan arrives, and optionally at the pull.
 - Post to chat sends the plan to party or raid chat (`{rt8} Skull: Name`) for players without the addon.
