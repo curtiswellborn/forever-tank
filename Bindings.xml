@@ -1,0 +1,10 @@
+<Bindings>
+	<Binding name="CLICK ForeverTankReady1:LeftButton" header="FOREVERTANK"/>
+	<Binding name="CLICK ForeverTankReady2:LeftButton"/>
+	<Binding name="CLICK ForeverTankReady3:LeftButton"/>
+	<Binding name="CLICK ForeverTankReady4:LeftButton"/>
+	<Binding name="CLICK ForeverTankReady5:LeftButton"/>
+	<Binding name="CLICK ForeverTankReady6:LeftButton"/>
+	<Binding name="CLICK ForeverTankReady7:LeftButton"/>
+	<Binding name="CLICK ForeverTankReady8:LeftButton"/>
+</Bindings>

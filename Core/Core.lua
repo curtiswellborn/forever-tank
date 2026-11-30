@@ -2,7 +2,7 @@
 -- Copyright (C) 2026 curtiswellborn. Licensed under the GNU GPL v3 or later; see LICENSE.
 --
 -- Addon object, saved settings, and the /ft slash command.
--- Feature modules (Threat, PullTimer, AutoMark) register themselves via FT:NewModule().
+-- Feature modules (Threat, PullTimer, AutoMark, Plan, Ready) register themselves via FT:NewModule().
 
 local addonName, ns = ...
 
@@ -69,6 +69,28 @@ FT.defaults = {
 			height = 200,
 			position = nil,
 		},
+		ready = {
+			enabled = true,
+			shown = true, -- /ft ready toggles it
+			locked = false,
+			position = nil,
+			iconSize = 32,
+			warnSeconds = 60, -- a buff with less left than this shows as running out
+			showWhen = "always", -- "always" | "inGroup" | "tankRole"
+			bounce = true,
+			sound = false,
+			dimOk = true, -- fade icons that need nothing
+			formOutOfCombat = false, -- also ask for stance or form out of combat
+			checks = {}, -- [check key] = false switches a check off
+			paladin = {
+				aura1 = "devotion",
+				aura2 = "retribution",
+				aura3 = "concentration",
+				seal = "righteousness",
+				seal2 = "",
+				blessing = "kings",
+			},
+		},
 		minimap = {
 			hide = false, -- LibDBIcon also stores the button position here
 		},
@@ -91,6 +113,7 @@ FT.features = {
 	pull = "PullTimer",
 	autoMark = "AutoMark",
 	plan = "Plan",
+	ready = "Ready",
 }
 
 -- Accepted spellings for /ft toggle.
@@ -103,6 +126,8 @@ local FEATURE_ALIASES = {
 	marker = "autoMark",
 	plan = "plan",
 	note = "plan",
+	ready = "ready",
+	checklist = "ready",
 }
 
 function FT:OnInitialize()
@@ -169,14 +194,52 @@ function FT:Debug(section, ...)
 	end
 end
 
+-- /ft perf: ForeverTank's own memory and CPU use, so changes can be checked for cost.
+local function Number(v)
+	if v == nil or (issecretvalue and issecretvalue(v)) then
+		return nil
+	end
+	return tonumber(v)
+end
+
+function FT:PerfReport()
+	local name = addonName
+	if UpdateAddOnMemoryUsage then
+		UpdateAddOnMemoryUsage()
+	end
+	local memory = GetAddOnMemoryUsage and Number(GetAddOnMemoryUsage(name))
+	self:Print(memory and format("Memory: %.0f KB.", memory) or "Memory: not reported by this client.")
+
+	local profiler, metric = C_AddOnProfiler, Enum and Enum.AddOnProfilerMetric
+	if profiler and profiler.GetAddOnMetric and metric then
+		local recent = Number(profiler.GetAddOnMetric(name, metric.RecentAverageTime))
+		local peak = metric.PeakTime and Number(profiler.GetAddOnMetric(name, metric.PeakTime))
+		local all = profiler.GetOverallMetric and Number(profiler.GetOverallMetric(metric.RecentAverageTime))
+		if recent then
+			local share = all and all > 0 and format(" (%.1f%% of all addons)", recent / all * 100) or ""
+			self:Print(format("CPU: %.3f ms per frame lately%s, peak %.2f ms.", recent, share, peak or 0))
+			return
+		end
+	end
+	if GetCVarBool and GetCVarBool("scriptProfile") and GetAddOnCPUUsage then
+		UpdateAddOnCPUUsage()
+		local cpu = Number(GetAddOnCPUUsage(name))
+		self:Print(format("CPU: %.0f ms in total since the last /reload.", cpu or 0))
+	else
+		self:Print("CPU: not reported. To measure it: /console scriptProfile 1, /reload, play a while, /ft perf. Turn it off afterwards with /console scriptProfile 0 (profiling itself costs a little).")
+	end
+end
+
 local HELP = {
 	"  /ft config  - open settings",
 	"  /ft pull [seconds]  - start a pull countdown (no number = custom time; 0 or 'cancel' stops it)",
-	"  /ft lock  - lock or unlock the threat bars and pull panel",
-	"  /ft toggle <threat|pull|mark|plan>  - enable or disable a feature",
+	"  /ft lock  - lock or unlock all ForeverTank frames",
+	"  /ft toggle <threat|pull|mark|plan|ready>  - enable or disable a feature",
 	"  /ft threat [watch|probe]  - print tracked mobs (watch: every 2s in combat; probe: what the game shows for your target)",
 	"  /ft plan [send|post]  - show the raid plan; send it to the group or post it in chat (leader or assist)",
+	"  /ft ready [probe]  - show or hide the tank checklist (probe: what the game shows for your buffs)",
 	"  /ft debug mark  - print why the auto-marker marks or skips",
+	"  /ft perf  - how much memory and CPU ForeverTank uses",
 }
 
 function FT:SlashCommand(input)
@@ -189,17 +252,18 @@ function FT:SlashCommand(input)
 	elseif cmd == "toggle" then
 		local key = arg and FEATURE_ALIASES[arg]
 		if not key then
-			return self:Print("Usage: /ft toggle <threat|pull|mark|plan>")
+			return self:Print("Usage: /ft toggle <threat|pull|mark|plan|ready>")
 		end
 		local on = not self.db.profile[key].enabled
 		self:SetFeatureEnabled(key, on)
 		return self:Print(format("%s %s.", self.features[key], on and "enabled" or "disabled"))
 	elseif cmd == "lock" then
 		local profile = self.db.profile
-		local lock = not (profile.threat.locked and profile.pull.locked and profile.plan.locked)
+		local lock = not (profile.threat.locked and profile.pull.locked and profile.plan.locked and profile.ready.locked)
 		profile.threat.locked = lock
 		profile.pull.locked = lock
 		profile.plan.locked = lock
+		profile.ready.locked = lock
 		self:ApplySettings()
 		self:Print(lock and "Frames locked." or "Frames unlocked: drag them to move, then /ft lock.")
 		local bars = self:GetModule("Threat"):GetModule("Bars", true)
@@ -219,10 +283,18 @@ function FT:SlashCommand(input)
 			return self:Print("Raid plan is disabled. /ft toggle plan to enable it.")
 		end
 		return plan:SlashCommand(arg)
+	elseif cmd == "ready" or cmd == "checklist" then
+		local ready = self:GetModule("Ready")
+		if not ready:IsEnabled() then
+			return self:Print("Tank checklist is disabled. /ft toggle ready to enable it.")
+		end
+		return ready:SlashCommand(arg)
 	elseif cmd == "debug" and arg and FEATURE_ALIASES[arg] == "autoMark" then
 		local section = self.db.profile.autoMark
 		section.debug = not section.debug
 		return self:Print("Auto-marker debug " .. (section.debug and "on: it prints why it marks or skips." or "off."))
+	elseif cmd == "perf" then
+		return self:PerfReport()
 	elseif cmd == "config" or cmd == "options" then
 		return self:OpenConfig()
 	end

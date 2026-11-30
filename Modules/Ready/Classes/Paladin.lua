@@ -1,0 +1,316 @@
+-- ForeverTank - Tank checklist: paladin
+-- Copyright (C) 2026 curtiswellborn. Licensed under the GNU GPL v3 or later; see LICENSE.
+--
+-- Righteous Fury, an aura (skipping one another paladin already runs, since two of the same
+-- aura don't stack), a seal in combat (optionally a second one to swap to), and a blessing.
+
+local _, ns = ...
+local FT = ns.FT
+local Ready = ns.Ready
+
+if Ready.class ~= "PALADIN" then
+	return
+end
+
+local GetTime, ipairs, pairs = GetTime, ipairs, pairs
+
+local RIGHTEOUS_FURY = { id = 25780, en = "Righteous Fury" }
+
+local AURAS = {
+	devotion = { id = 465, en = "Devotion Aura" },
+	retribution = { id = 7294, en = "Retribution Aura" },
+	concentration = { id = 19746, en = "Concentration Aura" },
+	shadow = { id = 19876, en = "Shadow Resistance Aura" },
+	frost = { id = 19888, en = "Frost Resistance Aura" },
+	fire = { id = 19891, en = "Fire Resistance Aura" },
+	sanctity = { id = 20218, en = "Sanctity Aura" },
+}
+local AURA_ORDER = { "devotion", "retribution", "concentration", "shadow", "frost", "fire", "sanctity" }
+
+local SEALS = {
+	righteousness = { id = 21084, en = "Seal of Righteousness" },
+	crusader = { id = 21082, en = "Seal of the Crusader" },
+	justice = { id = 20164, en = "Seal of Justice" },
+	light = { id = 20165, en = "Seal of Light" },
+	wisdom = { id = 20166, en = "Seal of Wisdom" },
+	command = { id = 20375, en = "Seal of Command" },
+}
+local SEAL_ORDER = { "righteousness", "crusader", "justice", "light", "wisdom", "command" }
+local SEAL_WARN = 5 -- seconds; seals last 30
+
+-- Each blessing with its Greater version. Salvation isn't here: the Salvation check removes it.
+local BLESSINGS = {
+	kings = { { id = 20217, en = "Blessing of Kings" }, { id = 25898, en = "Greater Blessing of Kings" } },
+	sanctuary = { { id = 20911, en = "Blessing of Sanctuary" }, { id = 25899, en = "Greater Blessing of Sanctuary" } },
+	might = { { id = 19740, en = "Blessing of Might" }, { id = 25782, en = "Greater Blessing of Might" } },
+	wisdom = { { id = 19742, en = "Blessing of Wisdom" }, { id = 25894, en = "Greater Blessing of Wisdom" } },
+	light = { { id = 19977, en = "Blessing of Light" }, { id = 25890, en = "Greater Blessing of Light" } },
+}
+local BLESSING_ORDER = { "kings", "sanctuary", "might", "wisdom", "light" }
+
+local function db()
+	return FT.db.profile.ready.paladin
+end
+
+---------------------------------------------------------------------------
+-- Aura: the first one on the player's list that no other paladin already runs
+---------------------------------------------------------------------------
+
+local function AuraList()
+	local list, seen = {}, {}
+	for _, key in ipairs({ db().aura1, db().aura2, db().aura3 }) do
+		if AURAS[key] and not seen[key] then
+			seen[key] = true
+			list[#list + 1] = key
+		end
+	end
+	return list
+end
+
+-- Auras on the player that another paladin runs: key -> caster name (or true).
+local function CoveredAuras()
+	local covered = {}
+	for key, spell in pairs(AURAS) do
+		local entry = Ready:Aura(Ready:Name(spell))
+		if entry and not entry.mine then
+			covered[key] = entry.caster or true
+		end
+	end
+	return covered
+end
+
+-- The aura to run, and the auras others cover.
+local function WantedAura()
+	local covered = CoveredAuras()
+	for _, key in ipairs(AuraList()) do
+		if not covered[key] and Ready:Knows(AURAS[key]) then
+			return key, covered
+		end
+	end
+	-- Everything on the list is covered or unknown: keep the first choice.
+	local first = AuraList()[1]
+	return first and Ready:Knows(AURAS[first]) and first or nil, covered
+end
+
+---------------------------------------------------------------------------
+-- Seals
+---------------------------------------------------------------------------
+
+local function SealEntry(key)
+	local spell = SEALS[key]
+	local entry = spell and Ready:Aura(Ready:Name(spell))
+	return entry and entry.mine and entry or nil
+end
+
+local function SealState(key, otherKey, nagWhenMissing)
+	local entry = SealEntry(key)
+	if entry then
+		local remaining = entry.expires > 0 and (entry.expires - GetTime()) or nil
+		if remaining and remaining <= SEAL_WARN then
+			return "expiring", remaining, { mine = true }
+		end
+		return "ok", remaining, { mine = true }
+	end
+	if not nagWhenMissing or not Ready:InCombat() or (otherKey and SealEntry(otherKey)) then
+		return "idle"
+	end
+	return "missing"
+end
+
+---------------------------------------------------------------------------
+-- Checks
+---------------------------------------------------------------------------
+
+local function BlessingNames()
+	local names = {}
+	for _, key in ipairs(BLESSING_ORDER) do
+		for _, spell in ipairs(BLESSINGS[key]) do
+			names[#names + 1] = Ready:Name(spell)
+		end
+	end
+	return names
+end
+
+Ready.setups[#Ready.setups + 1] = function()
+	Ready:TrackBuff(RIGHTEOUS_FURY, 1800)
+	local furyNames = Ready:Names(RIGHTEOUS_FURY)
+	local blessingNames = BlessingNames()
+	for _, spell in pairs(AURAS) do
+		Ready:TrackForm(spell) -- paladin auras sit on the stance bar
+	end
+	for _, spell in pairs(SEALS) do
+		Ready:TrackBuff(spell, 30, { group = "seal" })
+	end
+	for _, list in pairs(BLESSINGS) do
+		Ready:TrackBuff(list[1], 3600, { targeted = true })
+	end
+
+	Ready:AddCheck({
+		key = "righteousFury",
+		label = "Righteous Fury",
+		order = 10,
+		Known = function()
+			return Ready:Knows(RIGHTEOUS_FURY)
+		end,
+		Evaluate = function()
+			return Ready:BuffState(furyNames)
+		end,
+		Action = function()
+			return { type1 = "spell", spell1 = Ready:Name(RIGHTEOUS_FURY) }
+		end,
+		Icon = function()
+			return Ready:Icon(RIGHTEOUS_FURY)
+		end,
+	})
+
+	Ready:AddCheck({
+		key = "aura",
+		label = "Aura",
+		order = 20,
+		dynamic = true, -- the aura to cast follows what other paladins run
+		Known = function()
+			return WantedAura() ~= nil
+		end,
+		Evaluate = function()
+			local want, covered = WantedAura()
+			if not want then
+				return "idle"
+			end
+			local wantName = Ready:Name(AURAS[want])
+			local info = { suggest = wantName }
+			for key, caster in pairs(covered) do
+				info.covered = info.covered or {}
+				info.covered[#info.covered + 1] = Ready:Name(AURAS[key]) .. (caster ~= true and (" (" .. caster .. ")") or "")
+			end
+			if Ready:ActiveForm() == wantName then
+				info.suggest = nil
+				return "ok", nil, info
+			end
+			return "missing", nil, info
+		end,
+		Action = function()
+			local want = WantedAura()
+			return want and { type1 = "spell", spell1 = Ready:Name(AURAS[want]) } or nil
+		end,
+		Icon = function()
+			local want = WantedAura()
+			return Ready:Icon(want and AURAS[want])
+		end,
+	})
+
+	Ready:AddCheck({
+		key = "seal",
+		label = "Seal",
+		order = 30,
+		Known = function()
+			return SEALS[db().seal] ~= nil and Ready:Knows(SEALS[db().seal])
+		end,
+		Evaluate = function()
+			return SealState(db().seal, SEALS[db().seal2] and db().seal2 or nil, true)
+		end,
+		Action = function()
+			return { type1 = "spell", spell1 = Ready:Name(SEALS[db().seal]) }
+		end,
+		Icon = function()
+			return Ready:Icon(SEALS[db().seal])
+		end,
+	})
+
+	Ready:AddCheck({
+		key = "seal2",
+		label = "Second seal (to swap to)",
+		order = 31,
+		Known = function()
+			local key = db().seal2
+			return SEALS[key] ~= nil and key ~= db().seal and Ready:Knows(SEALS[key])
+		end,
+		Evaluate = function()
+			return SealState(db().seal2, nil, false)
+		end,
+		Action = function()
+			return { type1 = "spell", spell1 = Ready:Name(SEALS[db().seal2]) }
+		end,
+		Icon = function()
+			return Ready:Icon(SEALS[db().seal2])
+		end,
+	})
+
+	-- Any blessing counts, from you or another paladin; a click puts your chosen one on you.
+	Ready:AddCheck({
+		key = "blessing",
+		label = "A blessing on you",
+		order = 40,
+		Known = function()
+			local list = BLESSINGS[db().blessing]
+			return list ~= nil and Ready:Knows(list[1])
+		end,
+		Evaluate = function()
+			return Ready:BuffState(blessingNames)
+		end,
+		Action = function()
+			return { type1 = "spell", spell1 = Ready:Name(BLESSINGS[db().blessing][1]), unit1 = "player" }
+		end,
+		Icon = function()
+			return Ready:Icon(BLESSINGS[db().blessing][1])
+		end,
+	})
+end
+
+---------------------------------------------------------------------------
+-- Settings (shown in the Tank checklist tab)
+---------------------------------------------------------------------------
+
+local function Choices(spells, order, withNone)
+	return function()
+		local values = withNone and { [""] = "|cff999999(none)|r" } or {}
+		for _, key in ipairs(order) do
+			local spell = spells[key]
+			spell = spell[1] or spell
+			if Ready:Knows(spell) then
+				values[key] = Ready:Name(spell)
+			end
+		end
+		return values
+	end, function()
+		local sorted = withNone and { "" } or {}
+		for _, key in ipairs(order) do
+			sorted[#sorted + 1] = key
+		end
+		return sorted
+	end
+end
+
+local function Option(name, desc, order, values, sorting)
+	return {
+		type = "select",
+		name = name,
+		desc = desc,
+		order = order,
+		values = values,
+		sorting = sorting,
+		get = function(info)
+			return db()[info[#info]]
+		end,
+		set = function(info, value)
+			db()[info[#info]] = value
+			FT:ApplySettings()
+		end,
+	}
+end
+
+function Ready:ClassOptions()
+	local auraValues, auraSort = Choices(AURAS, AURA_ORDER)
+	local sealValues, sealSort = Choices(SEALS, SEAL_ORDER)
+	local seal2Values, seal2Sort = Choices(SEALS, SEAL_ORDER, true)
+	local blessValues, blessSort = Choices(BLESSINGS, BLESSING_ORDER)
+	local auraDesc = "If another paladin in your group already runs this aura (two of the same don't stack), the checklist asks for your next choice instead."
+	return {
+		header = { type = "header", name = "Paladin", order = 1 },
+		aura1 = Option("Aura: first choice", auraDesc, 2, auraValues, auraSort),
+		aura2 = Option("Aura: second choice", auraDesc, 3, auraValues, auraSort),
+		aura3 = Option("Aura: third choice", auraDesc, 4, auraValues, auraSort),
+		seal = Option("Seal", "The seal you want up in combat.", 5, sealValues, sealSort),
+		seal2 = Option("Second seal", "Optional: a second seal icon, to swap between two seals.", 6, seal2Values, seal2Sort),
+		blessing = Option("Blessing on yourself", "Cast by a click when no paladin has blessed you.", 7, blessValues, blessSort),
+	}
+end

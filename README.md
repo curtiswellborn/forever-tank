@@ -9,6 +9,12 @@ A tank toolkit for **World of Warcraft: Forever**.
 - **Threat bars**: one bar per mob you're fighting, in dungeons, raids and the open world. Green while you hold it, yellow when someone is close, red when a DPS or healer has it (with their name, so you know whom to rescue), and blue when another tank has it. Click a bar to target that mob (on Forever this targets by name, so in a pack of mobs with the same name the game picks which one). Where the game hides exact numbers in combat, the bars show who has aggro instead.
 - **Pull timer**: one-click 5s, 10s, 15s and 20s countdowns, a custom time you set yourself, and a cancel button. Also works as `/ft pull 10` in macros.
 - **Raid plan**: the group leader or an assist sets tank assignments (Skull: Tank A, Boss: Tank B, ...) and a note, and sends them to the group. Everyone with ForeverTank sees them with `/ft plan`, in a window that can stay open during the fight. Post to chat covers players without the addon.
+- **Tank checklist**: a row of icons that adapts to your class and bounces when something needs doing. Click an icon (or bind it to a key) to fix it, in or out of combat.
+  - Paladin: Righteous Fury, your aura (if another paladin already runs your first choice, it asks for your next one), your seal in combat (plus an optional second seal to swap to), and a blessing on you.
+  - Warrior: Defensive Stance, Battle Shout, and a shield equipped.
+  - Druid: Bear Form, Mark of the Wild and Thorns.
+  - Every tank: a warning with one-click removal when Blessing of Salvation (which lowers your threat) is on you.
+  - Timers show how long your buffs last. A buff from another player counts and shows in blue; when it runs low, the icon asks for yours.
 - **Auto-marker**: puts a skull (or any marker you choose) on your target while in combat. WoW Forever doesn't let addons place markers, so it does nothing there.
 
 Other tanks are recognised by the Tank role or the raid's Main Tank assignment.

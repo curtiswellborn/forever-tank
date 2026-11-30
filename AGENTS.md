@@ -3,7 +3,7 @@
 Guide for coding agents (and humans) working on this repo. Read it before making changes. The product decisions below are settled; build to them rather than re-asking.
 
 ## What this is
-ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcraft: Forever**: threat bars, a pull timer, a raid plan (tank assignments and a shared note) and an auto-marker.
+ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcraft: Forever**: threat bars, a pull timer, a raid plan (tank assignments and a shared note), a class-aware tank checklist and an auto-marker.
 - Repo: https://github.com/curtiswellborn/forever-tank
 - The addon folder must be named `ForeverTank` to match `ForeverTank.toc`. The repo name doesn't matter.
 - If a `CLAUDE.local.md` or similar private notes file exists on your machine, read it too. Never commit it.
@@ -17,6 +17,8 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
   - private notes or handoff documents
   Check the staged diff for these before every commit.
 - **Commits:** short, plain, descriptive messages (e.g. `Add threat data engine`). No ticket keys and no AI attribution lines (`Co-Authored-By: Claude`, "Generated with ..."). Commit and push only when the maintainer asks.
+- **Docs follow features:** every new feature or change in behavior updates the README feature list and this file (feature decisions, platform facts, code layout) in the same change.
+- **Keep it light:** many players run slower machines. No `OnUpdate` work or tickers faster than needed (twice a second is plenty for timers), throttle chatty events (`UNIT_AURA`, `GROUP_ROSTER_UPDATE`) instead of reacting to each one, run tickers only while their frame is shown, and avoid building tables or strings in code that runs every tick. Measure with `/ft perf` (memory, and CPU time per frame where the client reports it) before and after adding anything that runs often.
 - **Writing style for docs and UI text:** plain and short. No em dashes or en dashes; use commas, colons, parentheses or separate sentences, and write ranges as `3-60`.
 
 ## Platform facts (WoW Forever client)
@@ -31,6 +33,8 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
   - Forever ignores targeting by nameplate token: `TargetUnit("nameplate1")`, a `type1 = "target"` button with `unit = "nameplate1"`, and even a player's own `/target nameplate1` macro do nothing. So on Forever the buttons use `type1 = "macro"` with `macrotext1 = "/targetexact Name"`. With several mobs of the same name the game picks which one. Other clients use `type1 = "target"` with `unit`/`unit1`.
   - A frame anchored (`SetPoint`/`SetAllPoints`) to a protected frame becomes protected too, so calls like `EnableMouse` on it are blocked in combat. Anchor plain frames that must change in combat to something unprotected.
   - Make layout changes out of combat, or queue them until `PLAYER_REGEN_ENABLED`. `PLAYER_REGEN_DISABLED` handlers run just before lockdown starts.
+- **Casting from addon frames:** spells can only be cast by a click or key press on a `SecureActionButtonTemplate` button (`type1 = "spell"`, `spell1 = name`; a spell name without a rank casts the highest rank). `/cancelaura` works in a secure macro. Key bindings to such a button go in `Bindings.xml` as `CLICK ButtonName:LeftButton`.
+- **Auras:** read with `C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")`. Aura data can be hidden in combat, so the tank checklist caches it out of combat and counts down. Paladin auras, warrior stances and druid forms are shapeshift forms (`GetShapeshiftFormInfo`). Unverified: exactly which aura fields are hidden in combat (`/ft ready probe` shows it).
 - **Raid markers:** on Forever, addon code may not call `SetRaidTarget`: it raises `ADDON_ACTION_FORBIDDEN`, and a forbidden call can break other secure actions (such as using bag items) until a reload. The auto-marker therefore never calls it on Forever. On other clients it isn't protected; in a raid it needs lead or assist, in a party anyone can use it. `GetRaidTargetIndex(unit)` is secret in combat: only a `~= nil` check works, so the auto-marker remembers the GUID it marked.
 - **Addon messages and chat:** blocked during chat lockdown (boss encounters). Check `C_ChatInfo.InChatMessagingLockdown()` before sending and queue sends until it ends.
 - **Instances:** creature GUIDs can be secret in dungeons and raids. The threat engine then keys a mob by its nameplate (`plate:nameplateN`) or boss frame (`boss:bossN`); see `Threat:KeyFor`.
@@ -72,6 +76,14 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 - Post to chat sends the plan to party or raid chat (`{rt8} Skull: Name`) for players without the addon.
 - Text from other players is shown literally (`|` escaped).
 
+### Tank checklist
+- Module `Ready`, feature key `ready`. Only the logged-in class's checks exist: each file in `Modules/Ready/Classes/` returns early for other classes. Non-tank classes get nothing. Tank classes: Warrior, Paladin, Druid.
+- One icon per check, each a secure button that casts its fix (set out of combat only). States: up, covered by someone else (blue), running out (yellow), missing (red, bounces), to remove (red, bounces), not needed now (faded).
+- Checks: every tank: Blessing of Salvation on you (click removes it). Paladin: Righteous Fury, aura, seal in combat, optional second seal, a blessing on you. Warrior: Defensive Stance, Battle Shout, shield. Druid: Bear Form, Mark of the Wild, Thorns.
+- **Overlap with other players:** a buff of the same kind from someone else counts (blue, with their name) until it runs low, then the icon asks for yours. Paladin auras don't stack: if another paladin runs your first-choice aura, the icon suggests the next one on your list (`ready.paladin.aura1-3`). The icon's spell only changes out of combat.
+- Stance and form are asked for only in combat unless `formOutOfCombat` is on. Seals only in combat.
+- Show when: always (default), only in a group, or only with the Tank role or Main Tank. Key bindings: `ForeverTankReady1-8`. `/ft ready` toggles it, `/ft ready probe` prints what the game shows for your buffs.
+
 ### Look and feel
 Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependency: when another addon has loaded it, its media shows up in the pickers. Built-in Blizzard media is always available.
 
@@ -90,12 +102,17 @@ Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependenc
 | `Modules/AutoMark/AutoMark.lua` | auto-marker |
 | `Modules/Plan/Plan.lua` | raid plan data, permissions, AceComm sync, send queue, post to chat (module `Plan`) |
 | `Modules/Plan/PlanUI.lua` | raid plan viewer window |
+| `Modules/Ready/Ready.lua` | tank checklist engine: check registry, aura cache, events (module `Ready`) |
+| `Modules/Ready/Classes/*.lua` | checks per class (`Common`, `Warrior`, `Paladin`, `Druid`) |
+| `Modules/Ready/ReadyUI.lua` | tank checklist icon panel |
+| `Bindings.xml` | key bindings for the checklist icons |
 | `Config/Options.lua` | AceConfig settings (`FT:OpenConfig()`) and AceDBOptions profiles |
 | `media/` | logo and banner sources (not packaged) and `icon64.tga` (addon list icon) |
 | `scripts/fetch-libs.ps1`, `scripts/fetch-libs.sh` | dev-only git fetch of Ace3 into `Libs/Ace3` |
 | `.github/workflows/release.yml` | version tag -> BigWigs packager -> GitHub Release zip |
 
-- **Adding a feature:** a folder under `Modules/` with an AceAddon module, a `profile.<section>` in `FT.defaults`, an entry in `FT.features`, a tab in `Config/Options.lua`, and its files in the .toc.
+- **Adding a feature:** a folder under `Modules/` with an AceAddon module, a `profile.<section>` in `FT.defaults`, an entry in `FT.features`, a tab in `Config/Options.lua`, its files in the .toc, and the README and this file updated.
+- **Adding a class check:** a setup function in `Modules/Ready/Classes/<Class>.lua` calling `Ready:AddCheck` (fields are documented at the top of `Ready.lua`).
 - Each module implements `ApplySettings()`; the settings panel calls `FT:ApplySettings()` after every change.
 - **Threat engine API:** `Threat:GetMobs()` returns the sorted mob list; the AceEvent message `Threat.MESSAGE` fires `(msg, mobs, listChanged)` on every change. Mob fields are documented at the top of `Engine.lua`. `/ft threat [watch]` prints them in game.
 - **Threat bar clicks:** secure buttons can't be re-pointed in combat, so bar slots are bound out of combat to nearby hostile nameplates and re-bound at the pull with engaged mobs first. A non-secure display bar on top swallows the click whenever its mob isn't the unit the secure button would target, and shows a grey "x". Mobs that join mid-fight without a bound nameplate are display-only until combat ends, except on Forever when a slot's `/targetexact` macro already names that mob.

@@ -1,7 +1,7 @@
 -- ForeverTank - Settings panel
 -- Copyright (C) 2026 curtiswellborn. Licensed under the GNU GPL v3 or later; see LICENSE.
 --
--- AceConfig options: General, Threat bars, Pull timer, Auto-marker, Raid plan, Profiles.
+-- AceConfig options: General, Threat bars, Pull timer, Auto-marker, Raid plan, Tank checklist, Profiles.
 -- Registered in the game's AddOns options and opened with /ft config.
 
 local addonName, ns = ...
@@ -30,6 +30,92 @@ local threatGet, threatSet = Section("threat")
 local pullGet, pullSet = Section("pull")
 local markGet, markSet = Section("autoMark")
 local planGet, planSet = Section("plan")
+local readyGet, readySet = Section("ready")
+
+local function ReadyModule()
+	return FT:GetModule("Ready")
+end
+
+-- Tank checklist tab: general options, then only the logged-in class's checks and choices.
+local function ReadyOptions()
+	local ready = ReadyModule()
+	if not ready.TANK_CLASSES[ready.class] then
+		return {
+			none = {
+				type = "description",
+				order = 1,
+				name = "|cff999999The tank checklist is for warriors, paladins and druids. Log in on one of them to set it up.|r",
+			},
+		}
+	end
+	ready:Setup()
+	local args = {
+		intro = {
+			type = "description",
+			order = 1,
+			name = "|cff999999One icon per check. A red icon that bounces needs doing: click it (or its key binding) to fix it. Blue means another player's buff covers you. Key bindings: Esc > Options > Key Bindings > ForeverTank.|r",
+		},
+		shown = { type = "toggle", name = "Show the checklist", desc = "Same as /ft ready.", order = 2 },
+		locked = { type = "toggle", name = "Lock position", order = 3 },
+		showWhen = {
+			type = "select",
+			name = "Show",
+			order = 4,
+			values = { always = "Always", inGroup = "Only in a group", tankRole = "Only when I'm a tank (role or Main Tank)" },
+			sorting = { "always", "inGroup", "tankRole" },
+		},
+		iconSize = { type = "range", name = "Icon size", order = 5, min = 20, max = 48, step = 1 },
+		warnSeconds = {
+			type = "range",
+			name = "Running out warning (seconds)",
+			desc = "A buff with less time left than this turns yellow.",
+			order = 6,
+			min = 10,
+			max = 300,
+			step = 5,
+		},
+		bounce = { type = "toggle", name = "Bounce icons that need doing", order = 7, width = "full" },
+		dimOk = { type = "toggle", name = "Fade icons that need nothing", order = 8, width = "full" },
+		formOutOfCombat = {
+			type = "toggle",
+			name = "Ask for stance or form out of combat too",
+			desc = "Off: Defensive Stance and Bear Form are only asked for in combat, so questing and travelling don't nag.",
+			order = 9,
+			width = "full",
+		},
+		sound = { type = "toggle", name = "Sound when something drops in combat", order = 10, width = "full" },
+		checksHeader = { type = "header", name = "Checks", order = 20 },
+	}
+	for i, check in ipairs(ready.checks) do
+		args["check_" .. check.key] = {
+			type = "toggle",
+			name = check.label,
+			order = 20 + i,
+			width = "full",
+			get = function()
+				return FT.db.profile.ready.checks[check.key] ~= false
+			end,
+			set = function(_, value)
+				if value then
+					FT.db.profile.ready.checks[check.key] = nil
+				else
+					FT.db.profile.ready.checks[check.key] = false
+				end
+				FT:ApplySettings()
+			end,
+		}
+	end
+	if ready.ClassOptions then
+		args.class = {
+			type = "group",
+			name = "",
+			inline = true,
+			order = 41,
+			args = ready:ClassOptions(),
+		}
+	end
+	return args
+end
 
 local function PlanModule()
 	return FT:GetModule("Plan")
@@ -241,6 +327,7 @@ local function BuildOptions()
 					pull = FeatureToggle("pull", "Pull timer", "Pull countdown panel and /ft pull.", 3),
 					autoMark = FeatureToggle("autoMark", "Auto-marker", "Mark your target in combat. Forever doesn't let addons place markers, so it does nothing there.", 4),
 					plan = FeatureToggle("plan", "Raid plan", "Tank assignments and a note shared with your group.", 4.5),
+					ready = FeatureToggle("ready", "Tank checklist", "Icons for your stance, form, aura, seal and buffs, adapted to your class. Click one to fix it.", 4.6),
 					minimap = {
 						type = "toggle",
 						name = "Show minimap button",
@@ -275,7 +362,7 @@ local function BuildOptions()
 					lock = {
 						type = "execute",
 						name = "Lock / unlock frames",
-						desc = "Unlock to drag the threat bars, pull panel and raid plan window. Same as /ft lock.",
+						desc = "Unlock to drag the threat bars, pull panel, raid plan window and tank checklist. Same as /ft lock.",
 						order = 11,
 						func = function()
 							FT:SlashCommand("lock")
@@ -459,6 +546,17 @@ local function BuildOptions()
 					return not FT.db.profile.plan.enabled
 				end,
 				args = PlanOptions(),
+			},
+			ready = {
+				type = "group",
+				name = "Tank checklist",
+				order = 6,
+				get = readyGet,
+				set = readySet,
+				disabled = function()
+					return not FT.db.profile.ready.enabled
+				end,
+				args = ReadyOptions(),
 			},
 		},
 	}

@@ -202,6 +202,7 @@ local function IsTank(unit)
 	end
 	return GetPartyAssignment ~= nil and IsTrue(GetPartyAssignment("MAINTANK", unit))
 end
+Threat.IsTank = IsTank
 
 -- Reads the threat table of one mob unit. Returns false if nobody in the group is on it.
 local function UpdateMob(guid, unit, now)
