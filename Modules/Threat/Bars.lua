@@ -58,6 +58,8 @@ local visual = {} -- slot -> display bar
 local boundUnit = {} -- slot -> unit token set on the secure button
 local boundGUID = {} -- slot -> GUID that token pointed to when it was bound
 local boundName = {} -- slot -> mob name in the button's /targetexact macro (Forever)
+local hasMacro = {} -- slot -> the button has a /targetexact macro (Forever)
+local plateName = {} -- nameplate token -> name seen while it was readable
 
 -- Forever ignores targeting by nameplate token (TargetUnit("nameplateN") and "/target
 -- nameplateN" do nothing), so there the buttons target by exact name instead.
@@ -216,13 +218,20 @@ local function CreateSlot(i)
 		if Bars.logClicks then
 			-- Hooks run after the secure handler, so this shows whether the click targeted the unit.
 			local unit = self:GetAttribute("unit")
+			local rawName = unit and UnitName(unit)
+			FT:Print(format("slot %d: name %s, remembered %s, has macro %s", i,
+				rawName == nil and "none" or (issecretvalue(rawName) and "hidden" or "readable"),
+				tostring(unit and plateName[unit]), tostring(hasMacro[i])))
 			local targeted = unit and UnitExists(unit) and UnitIsUnit("target", unit)
 			if issecretvalue(targeted) then
 				targeted = "hidden"
 			end
 			FT:Print(format("click on slot %d: %s %s, unit %s (exists %s), type1 %s, macro %s, target is that unit: %s", i,
 				tostring(mouseButton), down and "down" or "up", tostring(unit), tostring(unit and UnitExists(unit)),
-				tostring(self:GetAttribute("type1")), tostring(self:GetAttribute("macrotext1")), tostring(targeted)))
+				tostring(self:GetAttribute("type1")), (function()
+					local macro = self:GetAttribute("macrotext1")
+					return macro ~= nil and issecretvalue(macro) and "(hidden name)" or tostring(macro)
+				end)(), tostring(targeted)))
 			-- The target can change a moment later, so check again.
 			C_Timer.After(0.3, function()
 				local later = unit and UnitExists(unit) and UnitIsUnit("target", unit)
@@ -479,15 +488,49 @@ function Bars:Bind(i, unit)
 	boundGUID[i] = unit and PlainGUID(unit) or nil
 	if BY_NAME then
 		-- Forever won't target by nameplate token, so the button runs "/targetexact Name".
-		local name = unit and UnitName(unit)
+		-- In dungeons the name can be hidden; then use the one seen when the plate appeared, and
+		-- as a last try hand the hidden name to the macro as is.
+		local raw = unit and UnitName(unit)
+		local name = raw
 		if name ~= nil and issecretvalue(name) then
-			name = nil
+			name = plateName[unit]
+		elseif name ~= nil then
+			plateName[unit] = name
 		end
-		if boundName[i] ~= name then
-			button:SetAttribute("macrotext1", name and ("/targetexact " .. name) or nil)
-			boundName[i] = name
+		if name then
+			if boundName[i] ~= name or not hasMacro[i] then
+				button:SetAttribute("macrotext1", "/targetexact " .. name)
+			end
+			hasMacro[i] = true
+		elseif raw ~= nil then
+			hasMacro[i] = pcall(function()
+				button:SetAttribute("macrotext1", "/targetexact " .. raw)
+			end)
+			if not hasMacro[i] then
+				button:SetAttribute("macrotext1", nil)
+			end
+		else
+			button:SetAttribute("macrotext1", nil)
+			hasMacro[i] = false
 		end
+		boundName[i] = name
 	end
+end
+
+-- Remembers each nameplate's name while it's readable (hidden names can't go in a macro).
+function Bars:NAME_PLATE_UNIT_ADDED(_, unit)
+	local name = unit and UnitName(unit)
+	if name ~= nil and not issecretvalue(name) then
+		plateName[unit] = name
+	end
+	self:OnUnitsChanged()
+end
+
+function Bars:NAME_PLATE_UNIT_REMOVED(_, unit)
+	if unit then
+		plateName[unit] = nil
+	end
+	self:OnUnitsChanged()
 end
 
 local function IsCandidate(unit)
@@ -763,8 +806,11 @@ function Bars:Render()
 			Fill(v, mob, rank[mob.guid])
 			local unit = boundUnit[i]
 			local clickable = unit ~= nil and PlainGUID(unit) == mob.guid
-			if BY_NAME and not clickable and boundName[i] and not issecretvalue(mob.name) then
-				clickable = mob.name == boundName[i] -- the macro targets by name, so any slot with that name works
+			if BY_NAME then
+				if not clickable and boundName[i] and not issecretvalue(mob.name) then
+					clickable = mob.name == boundName[i] -- the macro targets by name, so any slot with that name works
+				end
+				clickable = clickable and hasMacro[i] -- no readable name, no macro: show the "x"
 			end
 			SetClickable(v, not live and clickable)
 			SetTargeted(v, targetGUID ~= nil and targetGUID == mob.guid)
@@ -882,8 +928,8 @@ function Bars:OnEnable()
 	self:RegisterMessage(Threat.MESSAGE, "OnThreatUpdate")
 	self:RegisterEvent("PLAYER_REGEN_DISABLED")
 	self:RegisterEvent("PLAYER_REGEN_ENABLED")
-	self:RegisterEvent("NAME_PLATE_UNIT_ADDED", "OnUnitsChanged")
-	self:RegisterEvent("NAME_PLATE_UNIT_REMOVED", "OnUnitsChanged")
+	self:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+	self:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 	self:RegisterEvent("PLAYER_TARGET_CHANGED")
 	RunOutOfCombat(function()
 		if Bars:IsEnabled() then
