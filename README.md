@@ -10,7 +10,7 @@ A tank toolkit for **World of Warcraft: Forever**.
 - **Pull timer**: one-click 5s, 10s, 15s and 20s countdowns, a custom time you set yourself, and a cancel button. Also works as `/ft pull 10` in macros.
 - **Raid plan**: the group leader or an assist sets tank assignments (Skull: Tank A, Boss: Tank B, ...) and a note, and sends them to the group. Everyone with ForeverTank sees them with `/ft plan`, in a window that can stay open during the fight. Post to chat covers players without the addon.
 - **Tank checklist**: a row of icons that adapts to your class and bounces when something needs doing. Click an icon (or bind it to a key) to fix it, in or out of combat.
-  - Paladin: Righteous Fury, your aura (if another paladin already runs your first choice, it asks for your next one), your seal in combat (plus an optional second seal to swap to), and a blessing on you.
+  - Paladin: Righteous Fury, your aura (if another paladin already runs your first choice, it asks for your next one), your seal in combat (any seal you know, including Seal of Fury, plus an optional second seal to swap to), Holy Shield in combat (if you have the talent), and a blessing on you.
   - Warrior: Defensive Stance, Battle Shout, and a shield equipped.
   - Druid: Bear Form, Mark of the Wild and Thorns.
   - Every tank: a warning with one-click removal when Blessing of Salvation (which lowers your threat) is on you.

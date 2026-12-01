@@ -29,14 +29,17 @@ local AURA_ORDER = { "devotion", "retribution", "concentration", "shadow", "fros
 
 local SEALS = {
 	righteousness = { id = 21084, en = "Seal of Righteousness" },
+	fury = { id = 20163, en = "Seal of Fury" }, -- Forever only
 	crusader = { id = 21082, en = "Seal of the Crusader" },
 	justice = { id = 20164, en = "Seal of Justice" },
 	light = { id = 20165, en = "Seal of Light" },
 	wisdom = { id = 20166, en = "Seal of Wisdom" },
 	command = { id = 20375, en = "Seal of Command" },
 }
-local SEAL_ORDER = { "righteousness", "crusader", "justice", "light", "wisdom", "command" }
+local SEAL_ORDER = { "righteousness", "fury", "crusader", "justice", "light", "wisdom", "command" }
 local SEAL_WARN = 5 -- seconds; seals last 30
+
+local HOLY_SHIELD = { id = 20925, en = "Holy Shield" } -- protection talent: 10 seconds or 4 blocks
 
 -- Each blessing with its Greater version. Salvation isn't here: the Salvation check removes it.
 local BLESSINGS = {
@@ -96,25 +99,29 @@ end
 -- Seals
 ---------------------------------------------------------------------------
 
-local function SealEntry(key)
-	local spell = SEALS[key]
+local function MyBuff(spell)
 	local entry = spell and Ready:Aura(Ready:Name(spell))
 	return entry and entry.mine and entry or nil
 end
 
-local function SealState(key, otherKey, nagWhenMissing)
-	local entry = SealEntry(key)
+-- A short buff wanted only in combat (seals, Holy Shield).
+local function CombatBuffState(spell, warn, nagWhenMissing, otherSpell)
+	local entry = MyBuff(spell)
 	if entry then
 		local remaining = entry.expires > 0 and (entry.expires - GetTime()) or nil
-		if remaining and remaining <= SEAL_WARN then
+		if remaining and remaining <= warn then
 			return "expiring", remaining, { mine = true }
 		end
 		return "ok", remaining, { mine = true }
 	end
-	if not nagWhenMissing or not Ready:InCombat() or (otherKey and SealEntry(otherKey)) then
+	if not nagWhenMissing or not Ready:InCombat() or (otherSpell and MyBuff(otherSpell)) then
 		return "idle"
 	end
 	return "missing"
+end
+
+local function SealState(key, otherKey, nagWhenMissing)
+	return CombatBuffState(SEALS[key], SEAL_WARN, nagWhenMissing, otherKey and SEALS[otherKey])
 end
 
 ---------------------------------------------------------------------------
@@ -144,6 +151,7 @@ Ready.setups[#Ready.setups + 1] = function()
 	for _, list in pairs(BLESSINGS) do
 		Ready:TrackBuff(list[1], 3600, { targeted = true })
 	end
+	Ready:TrackBuff(HOLY_SHIELD, 10)
 
 	Ready:AddCheck({
 		key = "righteousFury",
@@ -235,6 +243,26 @@ Ready.setups[#Ready.setups + 1] = function()
 		end,
 	})
 
+	-- In combat only. Its 4 blocks can end it early; while aura data is hidden the icon
+	-- only sees the 10 second timer from your cast.
+	Ready:AddCheck({
+		key = "holyShield",
+		label = "Holy Shield",
+		order = 35,
+		Known = function()
+			return Ready:Knows(HOLY_SHIELD)
+		end,
+		Evaluate = function()
+			return CombatBuffState(HOLY_SHIELD, 2, true)
+		end,
+		Action = function()
+			return { type1 = "spell", spell1 = Ready:Name(HOLY_SHIELD) }
+		end,
+		Icon = function()
+			return Ready:Icon(HOLY_SHIELD)
+		end,
+	})
+
 	-- Any blessing counts, from you or another paladin; a click puts your chosen one on you.
 	Ready:AddCheck({
 		key = "blessing",
@@ -260,23 +288,26 @@ end
 -- Settings (shown in the Tank checklist tab)
 ---------------------------------------------------------------------------
 
+-- Only spells the player knows are listed; the sort list must name exactly those keys,
+-- or the dropdown shows a blank row for each unknown one.
 local function Choices(spells, order, withNone)
-	return function()
+	local function Known()
 		local values = withNone and { [""] = "|cff999999(none)|r" } or {}
+		local sorted = withNone and { "" } or {}
 		for _, key in ipairs(order) do
 			local spell = spells[key]
 			spell = spell[1] or spell
 			if Ready:Knows(spell) then
 				values[key] = Ready:Name(spell)
+				sorted[#sorted + 1] = key
 			end
 		end
-		return values
+		return values, sorted
+	end
+	return function()
+		return (Known())
 	end, function()
-		local sorted = withNone and { "" } or {}
-		for _, key in ipairs(order) do
-			sorted[#sorted + 1] = key
-		end
-		return sorted
+		return select(2, Known())
 	end
 end
 

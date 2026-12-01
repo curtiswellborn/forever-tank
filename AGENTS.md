@@ -79,7 +79,7 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 ### Tank checklist
 - Module `Ready`, feature key `ready`. Only the logged-in class's checks exist: each file in `Modules/Ready/Classes/` returns early for other classes. Non-tank classes get nothing. Tank classes: Warrior, Paladin, Druid.
 - One icon per check, each a secure button that casts its fix (set out of combat only). States: up, covered by someone else (blue), running out (yellow), missing (red, bounces), to remove (red, bounces), not needed now (faded).
-- Checks: every tank: Blessing of Salvation on you (click removes it). Paladin: Righteous Fury, aura, seal in combat, optional second seal, a blessing on you. Warrior: Defensive Stance, Battle Shout, shield. Druid: Bear Form, Mark of the Wild, Thorns.
+- Checks: every tank: Blessing of Salvation on you (click removes it). Paladin: Righteous Fury, aura, seal in combat (Seal of Fury is Forever only), optional second seal, Holy Shield in combat, a blessing on you. Warrior: Defensive Stance, Battle Shout, shield. Druid: Bear Form, Mark of the Wild, Thorns.
 - **Overlap with other players:** a buff of the same kind from someone else counts (blue, with their name) until it runs low, then the icon asks for yours. Paladin auras don't stack: if another paladin runs your first-choice aura, the icon suggests the next one on your list (`ready.paladin.aura1-3`). The icon's spell only changes out of combat.
 - Stance and form are asked for only in combat unless `formOutOfCombat` is on. Seals only in combat.
 - Show when: always (default), only in a group, or only with the Tank role or Main Tank. Key bindings: `ForeverTankReady1-8`. `/ft ready` toggles it, `/ft ready probe` prints what the game shows for your buffs.
