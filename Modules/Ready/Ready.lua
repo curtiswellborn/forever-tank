@@ -159,19 +159,43 @@ local function IsMine(source)
 	return Plain(UnitIsUnit(source, "player")) == true
 end
 
+-- True while the game hides aura data (in combat on Forever). Reading auras then raises an
+-- error instead of returning hidden values, so ask first.
+function Ready:AurasHidden()
+	local api = C_Secrets and C_Secrets.ShouldAurasBeSecret
+	if not api then
+		return false
+	end
+	local ok, secret = pcall(api)
+	if not ok or secret == nil or issecretvalue(secret) then
+		return true
+	end
+	return secret == true
+end
+
+local GetAura = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+
 function Ready:ScanAuras()
-	if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then
+	if not GetAura then
 		return
+	end
+	if self:AurasHidden() then
+		self.scanInfo.hidden = true
+		return false
 	end
 	local fresh, count = {}, 0
 	for i = 1, 40 do
-		local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+		local ok, data = pcall(GetAura, "player", i, "HELPFUL")
+		if not ok then
+			-- Hidden after all: keep the last readable snapshot.
+			self.scanInfo.hidden = true
+			return false
+		end
 		if not data then
 			break
 		end
 		local name = Plain(data.name)
 		if not name then
-			-- Hidden in combat: keep the last readable snapshot.
 			self.scanInfo.hidden = true
 			return false
 		end
@@ -355,7 +379,8 @@ function Ready:UNIT_AURA(_, unit)
 end
 
 function Ready:Tick()
-	if auraDirty and not (self.scanInfo.hidden and InCombatLockdown()) then
+	-- While auras are hidden, auraDirty stays set so the first tick after they come back rescans.
+	if auraDirty and not self:AurasHidden() then
 		auraDirty = false
 		self:ScanAuras()
 	end
@@ -436,8 +461,11 @@ end
 
 function Ready:Probe()
 	FT:Print(format("Checklist probe: in combat %s, class %s, checks %d.", tostring(self:InCombat()), tostring(PLAYER_CLASS), #self.checks))
-	local data = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL")
-	if data then
+	local hidden = self:AurasHidden()
+	local data = GetAura and not hidden and select(2, pcall(GetAura, "player", 1, "HELPFUL"))
+	if hidden then
+		print("  buffs: hidden by the game right now (the checklist counts down from its last look)")
+	elseif type(data) == "table" then
 		print(format("  first buff: name %s, expires %s, source %s, spell %s",
 			Show(data.name), Show(data.expirationTime), Show(data.sourceUnit), Show(data.spellId)))
 	else
