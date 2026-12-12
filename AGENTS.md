@@ -3,7 +3,7 @@
 Guide for coding agents (and humans) working on this repo. Read it before making changes. The product decisions below are settled; build to them rather than re-asking.
 
 ## What this is
-ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcraft: Forever**: threat bars, a pull timer, a raid plan (tank assignments and a shared note), a class-aware tank checklist and an auto-marker.
+ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcraft: Forever**: threat bars, a pull timer, a raid plan (tank assignments and a shared note), a class-aware tank checklist with a consumables box, and an auto-marker.
 - Repo: https://github.com/curtiswellborn/forever-tank
 - The addon folder must be named `ForeverTank` to match `ForeverTank.toc`. The repo name doesn't matter.
 - If a `CLAUDE.local.md` or similar private notes file exists on your machine, read it too. Never commit it.
@@ -35,9 +35,14 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
   - Make layout changes out of combat, or queue them until `PLAYER_REGEN_ENABLED`. `PLAYER_REGEN_DISABLED` handlers run just before lockdown starts.
 - **Casting from addon frames:** spells can only be cast by a click or key press on a `SecureActionButtonTemplate` button (`type1 = "spell"`, `spell1 = name`; a spell name without a rank casts the highest rank). `/cancelaura` works in a secure macro. Key bindings to such a button go in `Bindings.xml` as `CLICK ButtonName:LeftButton`.
 - **Auras:** read with `C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")`. While `C_Secrets.ShouldAurasBeSecret()` is true (in combat on Forever), that call raises an error for addon code ("Auras cannot be accessed when secret") instead of returning hidden values: ask first, and `pcall` the read as a backstop. So the tank checklist caches auras while they're readable and counts down. Paladin auras, warrior stances and druid forms are shapeshift forms (`GetShapeshiftFormInfo`). Unverified: exactly which aura fields are hidden in combat (`/ft ready probe` shows it).
+- **Items:**
+  - **Using an item:** a secure button with `type1 = "item"`, `item1 = "item:<id>"`.
+  - **Buff names:** a flask's or elixir's buff carries the name of its use spell (`C_Item.GetItemSpell`). Food gives "Well Fed" (spell 19705).
+  - **Item data:** names and spells arrive after login, so request them (`C_Item.RequestLoadItemDataByID`) and rebuild on `ITEM_DATA_LOAD_RESULT`.
+  - **Hidden in combat:** item cooldowns are hidden while `C_Secrets.ShouldCooldownsBeSecret()` is true, so ask first. Unverified: whether `GetWeaponEnchantInfo` is hidden in combat; it's read inside `pcall`.
 - **Raid markers:** on Forever, addon code may not call `SetRaidTarget`: it raises `ADDON_ACTION_FORBIDDEN`, and a forbidden call can break other secure actions (such as using bag items) until a reload. The auto-marker therefore never calls it on Forever. On other clients it isn't protected; in a raid it needs lead or assist, in a party anyone can use it. `GetRaidTargetIndex(unit)` is secret in combat: only a `~= nil` check works, so the auto-marker remembers the GUID it marked.
 - **Addon messages and chat:** blocked during chat lockdown (boss encounters). Check `C_ChatInfo.InChatMessagingLockdown()` before sending and queue sends until it ends.
-- **Instances:** creature GUIDs can be secret in dungeons and raids. The threat engine then keys a mob by its nameplate (`plate:nameplateN`) or boss frame (`boss:bossN`); see `Threat:KeyFor`.
+- **Instances:** creature GUIDs can be secret in dungeons and raids. The threat engine then keys a mob by its nameplate (`plate:nameplateN`) or boss frame (`boss:bossN`); see `Threat:KeyFor`. A nameplate also disappears when it leaves the screen, e.g. a tall mob under a low ceiling. So when a plate-keyed mob loses its plate in combat, its record moves to a `lost:N` key and keeps its last values until it goes stale. It is picked up again when a nameplate with the same name appears, or any nameplate if names are hidden and only one mob is lost. Its bar keeps its slot (`mob.prevKey`).
 - **Combat log:** addons may not register `COMBAT_LOG_EVENT_UNFILTERED` on Forever. The attempt raises `ADDON_ACTION_FORBIDDEN`, which `pcall` can't catch.
 - **Addon list icon:** `## IconTexture` in the .toc works on Forever.
 
@@ -84,6 +89,25 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 - Stance and form are asked for only in combat unless `formOutOfCombat` is on. Seals only in combat.
 - Show when: always (default), only in a group, or only with the Tank role or Main Tank. Key bindings: `ForeverTankReady1-8`. `/ft ready` toggles it, `/ft ready probe` prints what the game shows for your buffs.
 
+### Consumables
+- Part of the `Ready` module, in its own movable box ("Consumables", frame `ForeverTankConsumablesFrame`). It is first placed under the checklist and shown with `/ft cons`. Settings live in `ready.consumables`, with their own tab. Tank classes only.
+- Slots:
+  - food: any Well Fed buff counts;
+  - flask: any flask on the slot's list counts;
+  - two elixirs: only the chosen one counts;
+  - potion: shows its cooldown, never nags;
+  - weapon oil or stone: main hand, paladins and warriors only.
+- **Defaults:** each slot defaults to a pick for the class (`default` in `Modules/Ready/Consumables.lua`, with IDs taken from Forever's own item data). `ready.consumables.slots` stores only what the player changed: another item from the list, or any typed item name or ID. So a profile reset or the tab's Reset to defaults always brings the class picks back.
+- **Icons:** each shows the item you should have, whether you carry it or not. The tooltip title is `Slot: Item`, and the icon shows the buff's time left (or the potion cooldown) and the bag count.
+- **Weaker versions** (`FAMILIES` in `Consumables.lua`, best first, e.g. Elixir of Greater Defense > Elixir of Defense > Elixir of Lesser Defense) count with an orange corner mark (and an orange border when nothing else colours it). The mark shows when the buff on you is from a weaker version, or when only a weaker version is in your bags; the click then uses the best one you carry. Food can't be told apart: every food gives "Well Fed", so it's only judged by what's in your bags.
+- **Click:** an icon is clickable only while you carry the item (it's re-bound when a count goes from 0 to some, after combat if needed). The click uses the item (`type1 = "item"`); the weapon slot runs a `/use item:<id>` + `/use 16` macro.
+- **States:**
+  - Missing, with the item in your bags: red and bouncing, only where `nagWhere` allows (`raid` by default, `instance`, `always`). Elsewhere it's faded.
+  - Missing, and none in your bags: red border, no bounce.
+  - Food is never asked for in combat.
+- **Hidden data:** potion cooldowns and the weapon enchant are cached while readable and restarted on the player's own use (`UNIT_SPELLCAST_SUCCEEDED`), like auras. Bag counts update on `BAG_UPDATE_DELAYED`, not per tick.
+- Key bindings: `ForeverTankConsumable1-6`.
+
 ### Look and feel
 Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependency: when another addon has loaded it, its media shows up in the pickers. Built-in Blizzard media is always available.
 
@@ -104,8 +128,9 @@ Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependenc
 | `Modules/Plan/PlanUI.lua` | raid plan viewer window |
 | `Modules/Ready/Ready.lua` | tank checklist engine: check registry, aura cache, events (module `Ready`) |
 | `Modules/Ready/Classes/*.lua` | checks per class (`Common`, `Warrior`, `Paladin`, `Druid`) |
-| `Modules/Ready/ReadyUI.lua` | tank checklist icon panel |
-| `Bindings.xml` | key bindings for the checklist icons |
+| `Modules/Ready/Consumables.lua` | consumable slots, class defaults, bag counts, potion cooldown, weapon enchant |
+| `Modules/Ready/ReadyUI.lua` | the icon boxes (checklist and consumables share it) |
+| `Bindings.xml` | key bindings for the checklist and consumable icons |
 | `Config/Options.lua` | AceConfig settings (`FT:OpenConfig()`) and AceDBOptions profiles |
 | `media/` | logo and banner sources (not packaged) and `icon64.tga` (addon list icon) |
 | `scripts/fetch-libs.ps1`, `scripts/fetch-libs.sh` | dev-only git fetch of Ace3 into `Libs/Ace3` |

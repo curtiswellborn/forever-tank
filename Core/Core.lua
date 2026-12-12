@@ -90,6 +90,16 @@ FT.defaults = {
 				seal2 = "",
 				blessing = "kings",
 			},
+			-- The consumables box. Each slot's item defaults to the class's pick in
+			-- Modules/Ready/Consumables.lua; slots only holds what the player changed, so a
+			-- reset brings the defaults back.
+			consumables = {
+				shown = true, -- /ft cons toggles it
+				locked = false,
+				position = nil,
+				nagWhere = "raid", -- "raid" | "instance" | "always": where a missing one turns red
+				slots = {}, -- [slot key] = { off = true, item = item ID or typed name }
+			},
 		},
 		minimap = {
 			hide = false, -- LibDBIcon also stores the button position here
@@ -238,6 +248,7 @@ local HELP = {
 	"  /ft threat [watch|probe]  - print tracked mobs (watch: every 2s in combat; probe: what the game shows for your target)",
 	"  /ft plan [send|post]  - show the raid plan; send it to the group or post it in chat (leader or assist)",
 	"  /ft ready [probe]  - show or hide the tank checklist (probe: what the game shows for your buffs)",
+	"  /ft cons  - show or hide the consumables box (food, flask, elixirs, potion, weapon oil)",
 	"  /ft debug mark  - print why the auto-marker marks or skips",
 	"  /ft perf  - how much memory and CPU ForeverTank uses",
 }
@@ -259,11 +270,13 @@ function FT:SlashCommand(input)
 		return self:Print(format("%s %s.", self.features[key], on and "enabled" or "disabled"))
 	elseif cmd == "lock" then
 		local profile = self.db.profile
-		local lock = not (profile.threat.locked and profile.pull.locked and profile.plan.locked and profile.ready.locked)
+		local lock = not (profile.threat.locked and profile.pull.locked and profile.plan.locked and profile.ready.locked
+			and profile.ready.consumables.locked)
 		profile.threat.locked = lock
 		profile.pull.locked = lock
 		profile.plan.locked = lock
 		profile.ready.locked = lock
+		profile.ready.consumables.locked = lock
 		self:ApplySettings()
 		self:Print(lock and "Frames locked." or "Frames unlocked: drag them to move, then /ft lock.")
 		local bars = self:GetModule("Threat"):GetModule("Bars", true)
@@ -289,6 +302,15 @@ function FT:SlashCommand(input)
 			return self:Print("Tank checklist is disabled. /ft toggle ready to enable it.")
 		end
 		return ready:SlashCommand(arg)
+	elseif cmd == "consumables" or cmd == "cons" then
+		local ready = self:GetModule("Ready")
+		if not ready:IsEnabled() then
+			return self:Print("Tank checklist is disabled. /ft toggle ready to enable it.")
+		end
+		if not ready.ToggleConsumables then
+			return self:Print("Consumables are for warriors, paladins and druids.")
+		end
+		return ready:ToggleConsumables()
 	elseif cmd == "debug" and arg and FEATURE_ALIASES[arg] == "autoMark" then
 		local section = self.db.profile.autoMark
 		section.debug = not section.debug

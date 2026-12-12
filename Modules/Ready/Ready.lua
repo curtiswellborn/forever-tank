@@ -19,6 +19,10 @@
 --   Action(check)       secure attributes for the icon ({ type1 = "spell", spell1 = name, ... })
 --                       or nil for warning-only checks
 --   Icon(check)         texture
+--   bar                 "checklist" (default) or "consumables": which box shows the icon
+--   clickText           tooltip line for the click (string or function(check))
+-- More states for consumables: none (missing and none in your bags), cooldown (potion).
+-- info.count: number in your bags; info.item: item ID, named in the tooltip.
 
 local _, ns = ...
 local FT = ns.FT
@@ -346,11 +350,11 @@ function Ready:AddCheck(check)
 	end)
 end
 
--- Checks shown right now: known to the player and not switched off in settings.
-function Ready:ActiveChecks()
+-- Checks shown right now in one box: known to the player and not switched off in settings.
+function Ready:ActiveChecks(bar)
 	local list = {}
 	for _, check in ipairs(self.checks) do
-		if self.db.checks[check.key] ~= false and (not check.Known or check:Known()) then
+		if (check.bar or "checklist") == bar and self.db.checks[check.key] ~= false and (not check.Known or check:Known()) then
 			list[#list + 1] = check
 		end
 	end
@@ -415,6 +419,9 @@ function Ready:UNIT_SPELLCAST_SUCCEEDED(_, unit, _, spellID)
 			auras[name] = { expires = duration > 0 and (GetTime() + duration) or 0, duration = duration, mine = true }
 		end
 	end
+	if self.OnConsumableCast then
+		self:OnConsumableCast(name)
+	end
 	self:Update()
 end
 
@@ -438,6 +445,9 @@ end
 function Ready:PLAYER_REGEN_ENABLED()
 	auraDirty = false
 	self:ScanAuras()
+	if self.RefreshConsumables then
+		self:RefreshConsumables()
+	end
 	self:ApplyVisibility()
 	self:Update()
 end
@@ -481,8 +491,9 @@ function Ready:Probe()
 	for _, check in ipairs(self.checks) do
 		local known = not check.Known or check:Known()
 		local state, remaining, info = check:Evaluate()
-		print(format("  %s: %s%s%s%s", check.label, known and state or "not known",
+		print(format("  %s: %s%s%s%s%s", check.label, known and state or "not known",
 			remaining and format(" (%ds)", remaining) or "",
+			info and info.count and format(", %d in bags", info.count) or "",
 			info and info.caster and (" by " .. info.caster) or "",
 			info and info.suggest and (", use " .. info.suggest) or ""))
 	end
@@ -512,6 +523,9 @@ function Ready:ApplySettings()
 		return
 	end
 	self:ScanAuras()
+	if self.RefreshConsumables then
+		self:RefreshConsumables()
+	end
 	self:QueueLayout()
 end
 
@@ -530,6 +544,9 @@ function Ready:OnEnable()
 	self:RegisterEvent("PLAYER_REGEN_ENABLED")
 	self:RegisterEvent("GROUP_ROSTER_UPDATE")
 	self:RegisterEvent("PLAYER_ROLES_ASSIGNED", "GROUP_ROSTER_UPDATE")
+	if self.EnableConsumables then
+		self:EnableConsumables()
+	end
 	self:ScanAuras()
 	self:ActiveForm()
 	self:QueueLayout()

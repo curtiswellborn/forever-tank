@@ -7,4 +7,10 @@
 	<Binding name="CLICK ForeverTankReady6:LeftButton"/>
 	<Binding name="CLICK ForeverTankReady7:LeftButton"/>
 	<Binding name="CLICK ForeverTankReady8:LeftButton"/>
+	<Binding name="CLICK ForeverTankConsumable1:LeftButton"/>
+	<Binding name="CLICK ForeverTankConsumable2:LeftButton"/>
+	<Binding name="CLICK ForeverTankConsumable3:LeftButton"/>
+	<Binding name="CLICK ForeverTankConsumable4:LeftButton"/>
+	<Binding name="CLICK ForeverTankConsumable5:LeftButton"/>
+	<Binding name="CLICK ForeverTankConsumable6:LeftButton"/>
 </Bindings>

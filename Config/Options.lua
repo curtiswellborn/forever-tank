@@ -1,7 +1,8 @@
 -- ForeverTank - Settings panel
 -- Copyright (C) 2026 curtiswellborn. Licensed under the GNU GPL v3 or later; see LICENSE.
 --
--- AceConfig options: General, Threat bars, Pull timer, Auto-marker, Raid plan, Tank checklist, Profiles.
+-- AceConfig options: General, Threat bars, Pull timer, Auto-marker, Raid plan, Tank checklist,
+-- Consumables, Profiles.
 -- Registered in the game's AddOns options and opened with /ft config.
 
 local addonName, ns = ...
@@ -87,23 +88,25 @@ local function ReadyOptions()
 		checksHeader = { type = "header", name = "Checks", order = 20 },
 	}
 	for i, check in ipairs(ready.checks) do
-		args["check_" .. check.key] = {
-			type = "toggle",
-			name = check.label,
-			order = 20 + i,
-			width = "full",
-			get = function()
-				return FT.db.profile.ready.checks[check.key] ~= false
-			end,
-			set = function(_, value)
-				if value then
-					FT.db.profile.ready.checks[check.key] = nil
-				else
-					FT.db.profile.ready.checks[check.key] = false
-				end
-				FT:ApplySettings()
-			end,
-		}
+		if not check.bar then -- consumables have their own tab
+			args["check_" .. check.key] = {
+				type = "toggle",
+				name = check.label,
+				order = 20 + i,
+				width = "full",
+				get = function()
+					return FT.db.profile.ready.checks[check.key] ~= false
+				end,
+				set = function(_, value)
+					if value then
+						FT.db.profile.ready.checks[check.key] = nil
+					else
+						FT.db.profile.ready.checks[check.key] = false
+					end
+					FT:ApplySettings()
+				end,
+			}
+		end
 	end
 	if ready.ClassOptions then
 		args.class = {
@@ -113,6 +116,179 @@ local function ReadyOptions()
 			order = 41,
 			args = ready:ClassOptions(),
 		}
+	end
+	return args
+end
+
+-- Consumables tab: the box, where missing ones nag, and the item for each slot.
+local function ConsumablesOptions()
+	local ready = ReadyModule()
+	if not ready.consumableSlots then
+		return {
+			none = {
+				type = "description",
+				order = 1,
+				name = "|cff999999Consumables are part of the tank checklist, for warriors, paladins and druids.|r",
+			},
+		}
+	end
+	local function settings()
+		return FT.db.profile.ready.consumables
+	end
+	local function save(slot, field, value)
+		local slots = settings().slots
+		local entry = slots[slot.key] or {}
+		entry[field] = value
+		slots[slot.key] = next(entry) and entry or nil
+		FT:ApplySettings()
+	end
+	local function inChoices(slot, value)
+		for _, id in ipairs(slot.choices) do
+			if id == value then
+				return true
+			end
+		end
+		return false
+	end
+
+	local args = {
+		intro = {
+			type = "description",
+			order = 1,
+			name = "|cff999999One icon per consumable, in its own box. The timer shows how long the buff lasts and the number how many you carry. A missing one turns red and bounces: click it (or its key binding) to use the item. The potion shows its cooldown. Each slot starts with a pick for your class; change it below, and Reset to defaults brings the picks back.|r",
+		},
+		shown = {
+			type = "toggle",
+			name = "Show the consumables box",
+			desc = "Same as /ft cons.",
+			order = 2,
+			get = function()
+				return settings().shown
+			end,
+			set = function(_, value)
+				settings().shown = value
+				FT:ApplySettings()
+			end,
+		},
+		locked = {
+			type = "toggle",
+			name = "Lock position",
+			order = 3,
+			get = function()
+				return settings().locked
+			end,
+			set = function(_, value)
+				settings().locked = value
+				FT:ApplySettings()
+			end,
+		},
+		nagWhere = {
+			type = "select",
+			name = "Ask for missing ones",
+			desc = "Where a missing consumable turns red and bounces. Elsewhere its icon stays faded but still shows timers and counts.",
+			order = 4,
+			values = { raid = "In raids", instance = "In dungeons and raids", always = "Everywhere" },
+			sorting = { "raid", "instance", "always" },
+			get = function()
+				return settings().nagWhere
+			end,
+			set = function(_, value)
+				settings().nagWhere = value
+				FT:ApplySettings()
+			end,
+		},
+		reset = {
+			type = "execute",
+			name = "Reset to defaults",
+			desc = "Back to the picks for your class, with every slot on.",
+			order = 5,
+			confirm = true,
+			confirmText = "Reset every consumable slot to the default for your class?",
+			func = function()
+				ready:ResetConsumables()
+			end,
+		},
+	}
+
+	for i, slot in ipairs(ready.consumableSlots) do
+		if slot.default then
+			local base = 10 * i + 10
+			args[slot.key .. "Header"] = { type = "header", name = slot.label, order = base }
+			args[slot.key .. "On"] = {
+				type = "toggle",
+				name = "Show",
+				order = base + 1,
+				get = function()
+					return ready:ConsumableOn(slot)
+				end,
+				set = function(_, value)
+					save(slot, "off", (not value) or nil)
+				end,
+			}
+			args[slot.key .. "Item"] = {
+				type = "select",
+				name = "Item",
+				order = base + 2,
+				values = function()
+					local values = {}
+					for _, id in ipairs(slot.choices) do
+						local name = ready:ItemName(id) or ("Item " .. id)
+						values[id] = id == slot.default and (name .. " |cff999999(default)|r") or name
+					end
+					values.other = "|cff999999Other (type it below)|r"
+					return values
+				end,
+				sorting = function()
+					local order = {}
+					for _, id in ipairs(slot.choices) do
+						order[#order + 1] = id
+					end
+					order[#order + 1] = "other"
+					return order
+				end,
+				get = function()
+					local saved = settings().slots[slot.key]
+					local item = saved and saved.item
+					if item == nil then
+						return slot.default
+					end
+					return inChoices(slot, item) and item or "other"
+				end,
+				set = function(_, value)
+					if value == "other" then
+						return -- the box below sets it
+					end
+					save(slot, "item", value ~= slot.default and value or nil)
+				end,
+			}
+			args[slot.key .. "Other"] = {
+				type = "input",
+				name = "Other item (name or ID)",
+				desc = "Any item: type its exact name, or its item ID. Leave empty to use the list.",
+				order = base + 3,
+				get = function()
+					local saved = settings().slots[slot.key]
+					local item = saved and saved.item
+					if item == nil or inChoices(slot, item) then
+						return ""
+					end
+					return tostring(item)
+				end,
+				set = function(_, value)
+					value = value and value:match("^%s*(.-)%s*$") or ""
+					save(slot, "item", value ~= "" and (tonumber(value) or value) or nil)
+				end,
+			}
+			args[slot.key .. "Warn"] = {
+				type = "description",
+				order = base + 4,
+				name = "|cffff4444Item not found, so the default is used. Check the name, or use the item ID.|r",
+				hidden = function()
+					local _, notFound = ready:ConsumableItem(slot)
+					return not notFound
+				end,
+			}
+		end
 	end
 	return args
 end
@@ -557,6 +733,15 @@ local function BuildOptions()
 					return not FT.db.profile.ready.enabled
 				end,
 				args = ReadyOptions(),
+			},
+			consumables = {
+				type = "group",
+				name = "Consumables",
+				order = 7,
+				disabled = function()
+					return not FT.db.profile.ready.enabled
+				end,
+				args = ConsumablesOptions(),
 			},
 		},
 	}
