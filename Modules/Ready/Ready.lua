@@ -497,6 +497,9 @@ function Ready:Probe()
 			info and info.caster and (" by " .. info.caster) or "",
 			info and info.suggest and (", use " .. info.suggest) or ""))
 	end
+	if self.ProbeConsumables then
+		self:ProbeConsumables()
+	end
 end
 
 function Ready:SlashCommand(arg)

@@ -98,6 +98,7 @@ FT.defaults = {
 				locked = false,
 				position = nil,
 				nagWhere = "raid", -- "raid" | "instance" | "always": where a missing one turns red
+				menuUp = false, -- the right-click item menu opens upward instead of down
 				slots = {}, -- [slot key] = { off = true, item = item ID or typed name }
 			},
 		},

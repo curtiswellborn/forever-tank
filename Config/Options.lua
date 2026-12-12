@@ -197,6 +197,20 @@ local function ConsumablesOptions()
 				FT:ApplySettings()
 			end,
 		},
+		menuUp = {
+			type = "select",
+			name = "Right-click menu opens",
+			desc = "Which way the item menu opens from an icon. Pick Up if the box sits at the bottom of your screen.",
+			order = 4.5,
+			values = { down = "Down", up = "Up" },
+			sorting = { "down", "up" },
+			get = function()
+				return settings().menuUp and "up" or "down"
+			end,
+			set = function(_, value)
+				settings().menuUp = value == "up"
+			end,
+		},
 		reset = {
 			type = "execute",
 			name = "Reset to defaults",

@@ -121,9 +121,10 @@ local FAMILIES = {
 	{ 20749, 20750, 20746, 20744 }, -- Brilliant, Wizard, Lesser, Minor Wizard Oil
 	{ 18262, 12404, 7964, 2871 }, -- Elemental, Dense, Solid, Heavy Sharpening Stone
 }
-local LESSER, NONE = {}, {}
+local LESSER, FAMILY_OF, NONE = {}, {}, {}
 for _, family in ipairs(FAMILIES) do
 	for i, id in ipairs(family) do
+		FAMILY_OF[id] = family
 		local weaker = {}
 		for j = i + 1, #family do
 			weaker[#weaker + 1] = family[j]
@@ -459,7 +460,7 @@ end
 
 local function ClickText(check)
 	if (counts[check.slot.key] or 0) == 0 then
-		return "You have none: buy or make some, or pick another item in /ft config > Consumables."
+		return "You have none: buy or make some, or right-click to pick another item."
 	end
 	local name = Ready:ItemName(check.slot.use or Ready:ConsumableItem(check.slot)) or "it"
 	if check.slot.kind == "weapon" then
@@ -471,6 +472,8 @@ end
 local function Known(check)
 	return check.slot.default ~= nil and Ready:ConsumableOn(check.slot) and Ready:ConsumableItem(check.slot) ~= nil
 end
+
+local OpenMenu -- the right-click menu, below
 
 Ready.setups[#Ready.setups + 1] = function()
 	for i, slot in ipairs(SLOTS) do
@@ -489,7 +492,249 @@ Ready.setups[#Ready.setups + 1] = function()
 				clickText = ClickText,
 				Title = ItemTitle,
 				LesserText = LesserText,
+				OnRightClick = OpenMenu,
+				rightClickText = "Right-click: pick another item from your bags.",
 			})
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Right-click menu: pick another item for a slot from your bags (out of combat)
+---------------------------------------------------------------------------
+
+local CONSUMABLE_CLASS = (Enum and Enum.ItemClass and Enum.ItemClass.Consumable) or 0
+-- Consumable subclasses per slot kind. Not every client files its items this way, so the
+-- slot's own list and every version in those items' families count too.
+local SUBCLASS = { potion = 1, elixir = 2, flask = 3, food = 5, weapon = 6 }
+local DRINK = { id = 430, en = "Drink" }
+local NumSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+local ContainerItemID = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
+
+for _, slot in ipairs(SLOTS) do
+	slot.related = {}
+	for _, id in ipairs(slot.choices) do
+		slot.related[id] = true
+		for _, other in ipairs(FAMILY_OF[id] or NONE) do
+			slot.related[other] = true
+		end
+	end
+end
+
+local function ItemClass(id)
+	if not GetItemInfoInstant then
+		return nil
+	end
+	local _, _, _, _, _, classID, subClassID = GetItemInfoInstant(id)
+	return Plain(classID), Plain(subClassID)
+end
+
+local function Fits(slot, id)
+	if slot.related[id] then
+		return true
+	end
+	local classID, subClassID = ItemClass(id)
+	if classID ~= CONSUMABLE_CLASS or subClassID ~= SUBCLASS[slot.kind] then
+		return false
+	end
+	local spell = ItemSpell(id)
+	if not spell then
+		return false -- nothing to use
+	end
+	return slot.kind ~= "food" or spell ~= Ready:Name(DRINK) -- a drink gives no Well Fed
+end
+
+-- Items in your bags that fit the slot, by name. Only runs when the menu opens.
+local function BagItems(slot)
+	local list, seen = {}, {}
+	if not (NumSlots and ContainerItemID) then
+		return list
+	end
+	for bag = 0, NUM_BAG_SLOTS or 4 do
+		for i = 1, Plain(NumSlots(bag)) or 0 do
+			local id = Plain(ContainerItemID(bag, i))
+			if id and not seen[id] then
+				seen[id] = true
+				if Fits(slot, id) then
+					list[#list + 1] = id
+				end
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		return (Ready:ItemName(a) or "") < (Ready:ItemName(b) or "")
+	end)
+	return list
+end
+
+local MENU_WIDTH, ROW_HEIGHT, MENU_TITLE = 230, 18, 20
+local menu
+local rows = {}
+
+local function CloseMenu()
+	if menu then
+		menu:Hide()
+	end
+end
+
+-- Saved like the settings tab: only a change from the class default is stored.
+local function Choose(slot, id)
+	local slots = Settings().slots
+	local entry = slots[slot.key] or {}
+	entry.item = id ~= slot.default and id or nil
+	slots[slot.key] = next(entry) and entry or nil
+	CloseMenu()
+	FT:ApplySettings()
+	local registry = LibStub("AceConfigRegistry-3.0", true)
+	if registry then
+		registry:NotifyChange("ForeverTank")
+	end
+end
+
+local function CreateMenu()
+	-- Anchored to the screen, never to an icon: a frame anchored to a secure button becomes
+	-- protected and couldn't be hidden in combat.
+	menu = CreateFrame("Frame", "ForeverTankItemMenu", UIParent)
+	menu:SetFrameStrata("DIALOG")
+	menu:SetClampedToScreen(true)
+	menu:EnableMouse(true)
+	menu:SetWidth(MENU_WIDTH)
+	menu:Hide()
+	local bg = menu:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.05, 0.05, 0.06, 0.95)
+	local edge = menu:CreateTexture(nil, "BORDER")
+	edge:SetPoint("TOPLEFT")
+	edge:SetPoint("TOPRIGHT")
+	edge:SetHeight(MENU_TITLE)
+	edge:SetColorTexture(0.12, 0.12, 0.14, 0.95)
+	menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	menu.title:SetPoint("LEFT", edge, "LEFT", 6, 0)
+	-- Closes on a click anywhere else, on Escape, and when combat starts.
+	menu:SetScript("OnShow", function(self)
+		pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN")
+		self:RegisterEvent("PLAYER_REGEN_DISABLED")
+	end)
+	menu:SetScript("OnHide", function(self)
+		self:UnregisterAllEvents()
+	end)
+	menu:SetScript("OnEvent", function(self, event)
+		if event == "GLOBAL_MOUSE_DOWN" and self:IsMouseOver() then
+			return
+		end
+		self:Hide()
+	end)
+	tinsert(UISpecialFrames, "ForeverTankItemMenu")
+end
+
+local function Row(i)
+	local row = rows[i]
+	if row then
+		return row
+	end
+	row = CreateFrame("Button", nil, menu)
+	row:SetHeight(ROW_HEIGHT)
+	row:SetPoint("TOPLEFT", 4, -(MENU_TITLE + 2 + (i - 1) * ROW_HEIGHT))
+	row:SetPoint("RIGHT", -4, 0)
+	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(1, 1, 1, 0.12)
+	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon:SetSize(ROW_HEIGHT - 2, ROW_HEIGHT - 2)
+	row.icon:SetPoint("LEFT", 2, 0)
+	row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	row.count = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	row.count:SetPoint("RIGHT", -4, 0)
+	row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+	row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
+	row.text:SetJustifyH("LEFT")
+	row.text:SetWordWrap(false)
+	row:SetScript("OnClick", function(self)
+		if self.pick then
+			self.pick()
+		end
+	end)
+	rows[i] = row
+	return row
+end
+
+local function SetRow(i, icon, text, count, pick)
+	local row = Row(i)
+	row.icon:SetTexture(icon)
+	row.icon:SetShown(icon ~= nil)
+	row.text:SetText(text)
+	row.count:SetText(count or "")
+	row.pick = pick
+	row:EnableMouse(pick ~= nil)
+	row:Show()
+end
+
+local lastHint = 0
+
+OpenMenu = function(check, button)
+	if InCombatLockdown() then
+		if GetTime() - lastHint > 1 then
+			lastHint = GetTime()
+			FT:Print("Pick another item after combat.")
+		end
+		return
+	end
+	if not menu then
+		CreateMenu()
+	end
+	local slot = check.slot
+	local current = Ready:ConsumableItem(slot)
+	menu.title:SetText(slot.label .. ": pick an item")
+	local n = 0
+	for _, id in ipairs(BagItems(slot)) do
+		n = n + 1
+		local name = Ready:ItemName(id) or ("Item " .. id)
+		if id == current then
+			name = "|cffffd100" .. name .. " (in use)|r"
+		end
+		SetRow(n, GetItemIcon and Plain(GetItemIcon(id)) or QUESTION_MARK, name, CountOf(id), function()
+			Choose(slot, id)
+		end)
+	end
+	if n == 0 then
+		n = 1
+		SetRow(n, nil, "|cff999999Nothing for this slot in your bags.|r")
+	end
+	if current ~= slot.default then
+		n = n + 1
+		SetRow(n, GetItemIcon and Plain(GetItemIcon(slot.default)) or QUESTION_MARK,
+			"Back to the default: " .. (Ready:ItemName(slot.default) or ("item " .. slot.default)), nil, function()
+				Choose(slot, slot.default)
+			end)
+	end
+	n = n + 1
+	SetRow(n, nil, "|cff999999More in /ft config > Consumables|r", nil, function()
+		CloseMenu()
+		FT:OpenConfig()
+	end)
+	for i = n + 1, #rows do
+		rows[i]:Hide()
+	end
+	menu:SetHeight(MENU_TITLE + 6 + n * ROW_HEIGHT)
+	local scale = button:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	menu:ClearAllPoints()
+	if FT.db.profile.ready.consumables.menuUp then
+		menu:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", button:GetLeft() * scale, (button:GetTop() + 2) * scale)
+	else
+		menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", button:GetLeft() * scale, (button:GetBottom() - 2) * scale)
+	end
+	menu:Show()
+end
+
+-- For /ft ready probe: how the game files each slot's item (to check the bag scan).
+function Ready:ProbeConsumables()
+	for _, slot in ipairs(SLOTS) do
+		local id = slot.item or slot.default
+		if id then
+			local classID, subClassID = ItemClass(id)
+			print(format("  %s item %d: class %s, subclass %s (bag scan wants %s/%s)", slot.label, id,
+				tostring(classID), tostring(subClassID), tostring(CONSUMABLE_CLASS), tostring(SUBCLASS[slot.kind])))
 		end
 	end
 end

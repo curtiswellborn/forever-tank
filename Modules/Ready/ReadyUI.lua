@@ -139,6 +139,9 @@ local function ShowTooltip(button)
 	elseif button.boundSpell then
 		GameTooltip:AddLine("Click: cast " .. button.boundSpell .. ".", 0.6, 0.8, 1)
 	end
+	if check.rightClickText then
+		GameTooltip:AddLine(check.rightClickText, 0.6, 0.8, 1)
+	end
 	GameTooltip:Show()
 end
 
@@ -198,9 +201,17 @@ local function CreateIcon(bar, i)
 
 	b:SetScript("OnEnter", ShowTooltip)
 	b:SetScript("OnLeave", GameTooltip_Hide)
-	-- Runs after the secure click: lets the engine know what was just cast or removed.
-	b:SetScript("PostClick", function(self)
+	-- Runs after the secure click: lets the engine know what was just cast or removed. A
+	-- right-click casts nothing (only type1 is set); a check may use it for its own menu.
+	b:SetScript("PostClick", function(self, mouse, down)
 		local check = self.bar.shown[self.index]
+		if mouse == "RightButton" then
+			if not down and check and check.OnRightClick then
+				GameTooltip:Hide()
+				check:OnRightClick(self)
+			end
+			return
+		end
 		if self.selfCast then
 			Ready:NoteSelfCast(self.selfCast)
 		end
