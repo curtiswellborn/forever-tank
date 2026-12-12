@@ -151,7 +151,8 @@ Threat.IsTrue = IsTrue
 -- Table key for a mob unit: its GUID, or "plate:nameplateN" when the game hides the GUID (as
 -- in dungeons). A non-nameplate unit with a hidden GUID is matched to its nameplate; nil if
 -- there's none.
-local PLATE_PREFIX, BOSS_PREFIX = "plate:", "boss:"
+local PLATE_PREFIX, BOSS_PREFIX, LOST_PREFIX = "plate:", "boss:", "lost:"
+local lostCount = 0 -- mobs that lost their nameplate in combat get keys lost:1, lost:2, ...
 local BOSS_LIST, BOSS_UNITS = {}, {}
 for i = 1, 5 do
 	BOSS_LIST[i] = "boss" .. i
@@ -203,6 +204,24 @@ local function IsTank(unit)
 	return GetPartyAssignment ~= nil and IsTrue(GetPartyAssignment("MAINTANK", unit))
 end
 Threat.IsTank = IsTank
+
+-- A plate-keyed mob whose nameplate came back (often under a new nameplateN token): the
+-- record it left behind, matched by name, or the only one left when names are hidden.
+local function FindLost(unit)
+	local name = Plain(UnitName(unit))
+	local match, count = nil, 0
+	for key, mob in pairs(mobs) do
+		if key:sub(1, #LOST_PREFIX) == LOST_PREFIX then
+			count = count + 1
+			local lostName = Plain(mob.name)
+			if name and lostName == name then
+				return mob
+			end
+			match = mob
+		end
+	end
+	return count == 1 and not name and match or nil
+end
 
 -- Reads the threat table of one mob unit. Returns false if nobody in the group is on it.
 local function UpdateMob(guid, unit, now)
@@ -258,6 +277,15 @@ local function UpdateMob(guid, unit, now)
 	end
 
 	local mob = mobs[guid]
+	if not mob and guid:sub(1, #PLATE_PREFIX) == PLATE_PREFIX then
+		mob = FindLost(unit)
+		if mob then
+			mobs[mob.guid] = nil
+			mob.prevKey, mob.guid = mob.guid, guid
+			mobs[guid] = mob
+			changed = true
+		end
+	end
 	if not mob then
 		seq = seq + 1
 		mob = { guid = guid, seq = seq }
@@ -536,8 +564,22 @@ end
 
 function Threat:NAME_PLATE_UNIT_REMOVED(_, unit)
 	plates[unit] = nil
-	-- A plate-keyed mob can't be followed once its plate is gone, and the token gets reused.
-	RemoveMob(PLATE_PREFIX .. unit)
+	-- A plate-keyed mob can't be followed by this token any more (it gets reused). Nameplates
+	-- also vanish when a tall mob's plate leaves the top of the screen (low ceilings), so in
+	-- combat the record stays under a lost: key with its last values until it goes stale, and
+	-- is picked up again when its nameplate comes back.
+	local key = PLATE_PREFIX .. unit
+	local mob = mobs[key]
+	if mob then
+		mobs[key] = nil
+		changed = true
+		if active and not IsTrue(UnitIsDead(unit)) then
+			lostCount = lostCount + 1
+			mob.prevKey, mob.guid = mob.guid, LOST_PREFIX .. lostCount
+			mob.visible, mob.unit, mob.nameplate = false, nil, nil
+			mobs[mob.guid] = mob
+		end
+	end
 	self:RequestRefresh()
 end
 

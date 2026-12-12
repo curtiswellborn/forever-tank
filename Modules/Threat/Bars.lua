@@ -639,6 +639,17 @@ local function FindSlot(mob)
 end
 
 function Bars:AssignSlots(mobs)
+	-- A mob the engine re-keyed (its nameplate vanished or came back) keeps its slot.
+	for _, mob in ipairs(mobs) do
+		local old = mob.prevKey
+		if old and not byGUID[old] then
+			for i = 1, slotCount do
+				if slotGUID[i] == old then
+					slotGUID[i] = mob.guid
+				end
+			end
+		end
+	end
 	for i = 1, slotCount do
 		local guid = slotGUID[i]
 		if guid and not byGUID[guid] then
