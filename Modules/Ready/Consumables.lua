@@ -571,164 +571,53 @@ local function BagItems(slot)
 	return list
 end
 
-local MENU_WIDTH, ROW_HEIGHT, MENU_TITLE = 230, 18, 20
-local menu
-local rows = {}
-
-local function CloseMenu()
-	if menu then
-		menu:Hide()
-	end
-end
-
 -- Saved like the settings tab: only a change from the class default is stored.
 local function Choose(slot, id)
 	local slots = Settings().slots
 	local entry = slots[slot.key] or {}
 	entry.item = id ~= slot.default and id or nil
 	slots[slot.key] = next(entry) and entry or nil
-	CloseMenu()
-	FT:ApplySettings()
-	local registry = LibStub("AceConfigRegistry-3.0", true)
-	if registry then
-		registry:NotifyChange("ForeverTank")
-	end
+	Ready:SettingsChanged()
 end
 
-local function CreateMenu()
-	-- Anchored to the screen, never to an icon: a frame anchored to a secure button becomes
-	-- protected and couldn't be hidden in combat.
-	menu = CreateFrame("Frame", "ForeverTankItemMenu", UIParent)
-	menu:SetFrameStrata("DIALOG")
-	menu:SetClampedToScreen(true)
-	menu:EnableMouse(true)
-	menu:SetWidth(MENU_WIDTH)
-	menu:Hide()
-	local bg = menu:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0.05, 0.05, 0.06, 0.95)
-	local edge = menu:CreateTexture(nil, "BORDER")
-	edge:SetPoint("TOPLEFT")
-	edge:SetPoint("TOPRIGHT")
-	edge:SetHeight(MENU_TITLE)
-	edge:SetColorTexture(0.12, 0.12, 0.14, 0.95)
-	menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	menu.title:SetPoint("LEFT", edge, "LEFT", 6, 0)
-	-- Closes on a click anywhere else, on Escape, and when combat starts.
-	menu:SetScript("OnShow", function(self)
-		pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN")
-		self:RegisterEvent("PLAYER_REGEN_DISABLED")
-	end)
-	menu:SetScript("OnHide", function(self)
-		self:UnregisterAllEvents()
-	end)
-	menu:SetScript("OnEvent", function(self, event)
-		if event == "GLOBAL_MOUSE_DOWN" and self:IsMouseOver() then
-			return
-		end
-		self:Hide()
-	end)
-	tinsert(UISpecialFrames, "ForeverTankItemMenu")
+local function ItemIcon(id)
+	return GetItemIcon and Plain(GetItemIcon(id)) or QUESTION_MARK
 end
-
-local function Row(i)
-	local row = rows[i]
-	if row then
-		return row
-	end
-	row = CreateFrame("Button", nil, menu)
-	row:SetHeight(ROW_HEIGHT)
-	row:SetPoint("TOPLEFT", 4, -(MENU_TITLE + 2 + (i - 1) * ROW_HEIGHT))
-	row:SetPoint("RIGHT", -4, 0)
-	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
-	highlight:SetAllPoints()
-	highlight:SetColorTexture(1, 1, 1, 0.12)
-	row.icon = row:CreateTexture(nil, "ARTWORK")
-	row.icon:SetSize(ROW_HEIGHT - 2, ROW_HEIGHT - 2)
-	row.icon:SetPoint("LEFT", 2, 0)
-	row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	row.count = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	row.count:SetPoint("RIGHT", -4, 0)
-	row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
-	row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
-	row.text:SetJustifyH("LEFT")
-	row.text:SetWordWrap(false)
-	row:SetScript("OnClick", function(self)
-		if self.pick then
-			self.pick()
-		end
-	end)
-	rows[i] = row
-	return row
-end
-
-local function SetRow(i, icon, text, count, pick)
-	local row = Row(i)
-	row.icon:SetTexture(icon)
-	row.icon:SetShown(icon ~= nil)
-	row.text:SetText(text)
-	row.count:SetText(count or "")
-	row.pick = pick
-	row:EnableMouse(pick ~= nil)
-	row:Show()
-end
-
-local lastHint = 0
 
 OpenMenu = function(check, button)
-	if InCombatLockdown() then
-		if GetTime() - lastHint > 1 then
-			lastHint = GetTime()
-			FT:Print("Pick another item after combat.")
-		end
-		return
-	end
-	if not menu then
-		CreateMenu()
-	end
 	local slot = check.slot
 	local current = Ready:ConsumableItem(slot)
-	menu.title:SetText(slot.label .. ": pick an item")
-	local n = 0
+	local entries = {}
 	for _, id in ipairs(BagItems(slot)) do
-		n = n + 1
-		local name = Ready:ItemName(id) or ("Item " .. id)
-		if id == current then
-			name = "|cffffd100" .. name .. " (in use)|r"
-		end
-		SetRow(n, GetItemIcon and Plain(GetItemIcon(id)) or QUESTION_MARK, name, CountOf(id), function()
-			Choose(slot, id)
-		end)
+		entries[#entries + 1] = {
+			icon = ItemIcon(id),
+			text = Ready:ItemName(id) or ("Item " .. id),
+			count = CountOf(id),
+			current = id == current,
+			pick = function()
+				Choose(slot, id)
+			end,
+		}
 	end
-	if n == 0 then
-		n = 1
-		SetRow(n, nil, "|cff999999Nothing for this slot in your bags.|r")
+	if #entries == 0 then
+		entries[1] = { text = "|cff999999Nothing for this slot in your bags.|r" }
 	end
 	if current ~= slot.default then
-		n = n + 1
-		SetRow(n, GetItemIcon and Plain(GetItemIcon(slot.default)) or QUESTION_MARK,
-			"Back to the default: " .. (Ready:ItemName(slot.default) or ("item " .. slot.default)), nil, function()
+		entries[#entries + 1] = {
+			icon = ItemIcon(slot.default),
+			text = "Back to the default: " .. (Ready:ItemName(slot.default) or ("item " .. slot.default)),
+			pick = function()
 				Choose(slot, slot.default)
-			end)
+			end,
+		}
 	end
-	n = n + 1
-	SetRow(n, nil, "|cff999999More in /ft config > Consumables|r", nil, function()
-		CloseMenu()
-		FT:OpenConfig()
-	end)
-	for i = n + 1, #rows do
-		rows[i]:Hide()
-	end
-	menu:SetHeight(MENU_TITLE + 6 + n * ROW_HEIGHT)
-	local scale = button:GetEffectiveScale() / UIParent:GetEffectiveScale()
-	menu:ClearAllPoints()
-	if FT.db.profile.ready.consumables.menuUp then
-		menu:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", button:GetLeft() * scale, (button:GetTop() + 2) * scale)
-	else
-		menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", button:GetLeft() * scale, (button:GetBottom() - 2) * scale)
-	end
-	menu:Show()
+	entries[#entries + 1] = {
+		text = "|cff999999More in /ft config > Consumables|r",
+		pick = function()
+			FT:OpenConfig()
+		end,
+	}
+	Ready:ShowMenu(button, slot.label .. ": pick an item", entries, Settings().menuUp)
 end
 
 -- For /ft ready probe: how the game files each slot's item (to check the bag scan).

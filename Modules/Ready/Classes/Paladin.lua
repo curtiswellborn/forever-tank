@@ -124,6 +124,55 @@ local function SealState(key, otherKey, nagWhenMissing)
 	return CombatBuffState(SEALS[key], SEAL_WARN, nagWhenMissing, otherKey and SEALS[otherKey])
 end
 
+-- Right-click on a seal icon: pick another seal, or swap the two. Picking the seal the other
+-- icon shows swaps them too.
+local function SealMenu(field)
+	local other = field == "seal" and "seal2" or "seal"
+	return function(_, button)
+		local d = db()
+		local current = d[field]
+		local entries = {}
+		if SEALS[d.seal] and SEALS[d.seal2] and d.seal ~= d.seal2 then
+			entries[#entries + 1] = {
+				icon = Ready:Icon(SEALS[d[other]]),
+				text = "Swap the two seals",
+				pick = function()
+					d.seal, d.seal2 = d.seal2, d.seal
+					Ready:SettingsChanged()
+				end,
+			}
+		end
+		for _, key in ipairs(SEAL_ORDER) do
+			local spell = SEALS[key]
+			if Ready:Knows(spell) and (key ~= d[other] or SEALS[current]) then
+				entries[#entries + 1] = {
+					icon = Ready:Icon(spell),
+					text = Ready:Name(spell),
+					current = key == current,
+					pick = function()
+						if key == d[other] then
+							d[other] = current
+						end
+						d[field] = key
+						Ready:SettingsChanged()
+					end,
+				}
+			end
+		end
+		if field == "seal2" then
+			entries[#entries + 1] = {
+				text = "No second seal",
+				pick = function()
+					d.seal2 = ""
+					Ready:SettingsChanged()
+				end,
+			}
+		end
+		Ready:ShowMenu(button, field == "seal" and "Seal" or "Second seal", entries, Ready.db.menuUp)
+	end
+end
+local SEAL_RIGHT_CLICK = "Right-click: pick another seal, or swap the two."
+
 ---------------------------------------------------------------------------
 -- Checks
 ---------------------------------------------------------------------------
@@ -222,6 +271,8 @@ Ready.setups[#Ready.setups + 1] = function()
 		Icon = function()
 			return Ready:Icon(SEALS[db().seal])
 		end,
+		OnRightClick = SealMenu("seal"),
+		rightClickText = SEAL_RIGHT_CLICK,
 	})
 
 	Ready:AddCheck({
@@ -241,6 +292,8 @@ Ready.setups[#Ready.setups + 1] = function()
 		Icon = function()
 			return Ready:Icon(SEALS[db().seal2])
 		end,
+		OnRightClick = SealMenu("seal2"),
+		rightClickText = SEAL_RIGHT_CLICK,
 	})
 
 	-- In combat only. Its 4 blocks can end it early; while aura data is hidden the icon

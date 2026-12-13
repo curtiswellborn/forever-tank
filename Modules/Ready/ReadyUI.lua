@@ -73,7 +73,13 @@ end
 
 local layoutPending = false
 local wasBad = {} -- check key -> was missing or bad at the last update (for the sound)
+local wasAlert = {} -- check key -> was missing, bad or running out (for the glow and flash)
 local lastSound = 0
+
+-- ready.alerts: how loudly an icon asks for something. Subtle bounces; noisy adds a sound
+-- (missing or to remove, in combat) and a glow; extreme adds a flash in the middle of the screen.
+local ALERT_LEVEL = { off = 0, subtle = 1, noisy = 2, extreme = 3 }
+local QUESTION_MARK = 134400
 
 local ATTRIBUTES = { "type1", "spell1", "unit1", "macrotext1", "item1" }
 
@@ -191,6 +197,23 @@ local function CreateIcon(bar, i)
 	highlight:SetAllPoints()
 	highlight:SetColorTexture(1, 1, 1, 0.15)
 
+	-- A quick glow when something drops off in combat (noisy and extreme alerts).
+	b.glow = b:CreateTexture(nil, "OVERLAY", nil, 7)
+	b.glow:SetAllPoints()
+	b.glow:SetColorTexture(1, 0.85, 0.3, 1)
+	b.glow:SetAlpha(0)
+	b.glowAnim = b.glow:CreateAnimationGroup()
+	local up = b.glowAnim:CreateAnimation("Alpha")
+	up:SetFromAlpha(0)
+	up:SetToAlpha(0.7)
+	up:SetDuration(0.15)
+	up:SetOrder(1)
+	local down = b.glowAnim:CreateAnimation("Alpha")
+	down:SetFromAlpha(0.7)
+	down:SetToAlpha(0)
+	down:SetDuration(0.5)
+	down:SetOrder(2)
+
 	-- The icon hops up and down while something needs doing.
 	b.bounce = b.icon:CreateAnimationGroup()
 	b.bounce:SetLooping("BOUNCE")
@@ -208,7 +231,11 @@ local function CreateIcon(bar, i)
 		if mouse == "RightButton" then
 			if not down and check and check.OnRightClick then
 				GameTooltip:Hide()
-				check:OnRightClick(self)
+				if InCombatLockdown() then
+					Ready:MenuHint()
+				else
+					check:OnRightClick(self)
+				end
 			end
 			return
 		end
@@ -403,6 +430,227 @@ function Ready:HidePanel()
 end
 
 ---------------------------------------------------------------------------
+-- Right-click menus (out of combat: picking changes what an icon casts)
+---------------------------------------------------------------------------
+
+local MENU_WIDTH, ROW_HEIGHT, MENU_TITLE = 230, 18, 20
+local menu
+local menuRows = {}
+local lastHint = 0
+
+function Ready:MenuHint()
+	if GetTime() - lastHint > 1 then
+		lastHint = GetTime()
+		FT:Print("Change it after combat.")
+	end
+end
+
+function Ready:CloseMenu()
+	if menu then
+		menu:Hide()
+	end
+end
+
+-- After a pick: apply it and refresh an open settings window.
+function Ready:SettingsChanged()
+	FT:ApplySettings()
+	local registry = LibStub("AceConfigRegistry-3.0", true)
+	if registry then
+		registry:NotifyChange("ForeverTank")
+	end
+end
+
+local function CreateMenu()
+	-- Anchored to the screen, never to an icon: a frame anchored to a secure button becomes
+	-- protected and couldn't be hidden in combat.
+	menu = CreateFrame("Frame", "ForeverTankItemMenu", UIParent)
+	menu:SetFrameStrata("DIALOG")
+	menu:SetClampedToScreen(true)
+	menu:EnableMouse(true)
+	menu:SetWidth(MENU_WIDTH)
+	menu:Hide()
+	local bg = menu:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.05, 0.05, 0.06, 0.95)
+	local bar = menu:CreateTexture(nil, "BORDER")
+	bar:SetPoint("TOPLEFT")
+	bar:SetPoint("TOPRIGHT")
+	bar:SetHeight(MENU_TITLE)
+	bar:SetColorTexture(0.12, 0.12, 0.14, 0.95)
+	menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	menu.title:SetPoint("LEFT", bar, "LEFT", 6, 0)
+	-- Closes on a click anywhere else, on Escape, and when combat starts.
+	menu:SetScript("OnShow", function(self)
+		pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN")
+		self:RegisterEvent("PLAYER_REGEN_DISABLED")
+	end)
+	menu:SetScript("OnHide", function(self)
+		self:UnregisterAllEvents()
+	end)
+	menu:SetScript("OnEvent", function(self, event)
+		if event == "GLOBAL_MOUSE_DOWN" and self:IsMouseOver() then
+			return
+		end
+		self:Hide()
+	end)
+	tinsert(UISpecialFrames, "ForeverTankItemMenu")
+end
+
+local function MenuRow(i)
+	local row = menuRows[i]
+	if row then
+		return row
+	end
+	row = CreateFrame("Button", nil, menu)
+	row:SetHeight(ROW_HEIGHT)
+	row:SetPoint("TOPLEFT", 4, -(MENU_TITLE + 2 + (i - 1) * ROW_HEIGHT))
+	row:SetPoint("RIGHT", -4, 0)
+	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(1, 1, 1, 0.12)
+	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon:SetSize(ROW_HEIGHT - 2, ROW_HEIGHT - 2)
+	row.icon:SetPoint("LEFT", 2, 0)
+	row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	row.count = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	row.count:SetPoint("RIGHT", -4, 0)
+	row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+	row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
+	row.text:SetJustifyH("LEFT")
+	row.text:SetWordWrap(false)
+	row:SetScript("OnClick", function(self)
+		local pick = self.pick
+		menu:Hide()
+		if pick then
+			pick()
+		end
+	end)
+	menuRows[i] = row
+	return row
+end
+
+-- entries: list of { icon, text, count, current, pick }; a row without pick is a note.
+-- up: open above the icon instead of below.
+function Ready:ShowMenu(button, title, entries, up)
+	if InCombatLockdown() then
+		return self:MenuHint()
+	end
+	if not menu then
+		CreateMenu()
+	end
+	menu.title:SetText(title)
+	for i, entry in ipairs(entries) do
+		local row = MenuRow(i)
+		row.icon:SetTexture(entry.icon)
+		row.icon:SetShown(entry.icon ~= nil)
+		row.text:SetText(entry.current and ("|cffffd100" .. entry.text .. " (current)|r") or entry.text)
+		row.count:SetText(entry.count or "")
+		row.pick = entry.pick
+		row:EnableMouse(entry.pick ~= nil)
+		row:Show()
+	end
+	for i = #entries + 1, #menuRows do
+		menuRows[i]:Hide()
+	end
+	menu:SetHeight(MENU_TITLE + 6 + #entries * ROW_HEIGHT)
+	local scale = button:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	menu:ClearAllPoints()
+	if up then
+		menu:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", button:GetLeft() * scale, (button:GetTop() + 2) * scale)
+	else
+		menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", button:GetLeft() * scale, (button:GetBottom() - 2) * scale)
+	end
+	menu:Show()
+end
+
+---------------------------------------------------------------------------
+-- Extreme alerts: a big icon in the middle of the screen that fades out
+---------------------------------------------------------------------------
+
+local ALERT_TEXT = { missing = "missing", bad = "remove it", expiring = "running out" }
+local FLASH_SIZE, TEST_SECONDS = 64, 6
+local flash
+
+local function CreateFlash()
+	-- A plain frame on the screen: it never catches the mouse except while being placed.
+	flash = CreateFrame("Frame", "ForeverTankAlertFlash", UIParent)
+	flash:SetSize(FLASH_SIZE, FLASH_SIZE)
+	flash:SetFrameStrata("HIGH")
+	flash:SetMovable(true)
+	flash:SetClampedToScreen(true)
+	flash:EnableMouse(false)
+	flash:RegisterForDrag("LeftButton")
+	flash:Hide()
+	flash.icon = flash:CreateTexture(nil, "ARTWORK")
+	flash.icon:SetAllPoints()
+	flash.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	flash.text = flash:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	flash.text:SetPoint("TOP", flash, "BOTTOM", 0, -4)
+	flash.fade = flash:CreateAnimationGroup()
+	local fade = flash.fade:CreateAnimation("Alpha")
+	fade:SetFromAlpha(1)
+	fade:SetToAlpha(0)
+	fade:SetStartDelay(0.5)
+	fade:SetDuration(1.2)
+	flash.fade:SetScript("OnFinished", function()
+		flash:Hide()
+	end)
+	flash:SetScript("OnDragStart", flash.StartMoving)
+	flash:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		local x, y = self:GetCenter()
+		db().flashPosition = { x, y }
+	end)
+end
+
+local function PlaceFlash()
+	local p = db().flashPosition
+	flash:ClearAllPoints()
+	if p then
+		flash:SetPoint("CENTER", UIParent, "BOTTOMLEFT", p[1], p[2])
+	else
+		flash:SetPoint("CENTER", UIParent, "CENTER", 0, 160)
+	end
+end
+
+function Ready:FlashAlert(texture, text)
+	if not flash then
+		CreateFlash()
+	end
+	if flash.testing then
+		return
+	end
+	PlaceFlash()
+	flash.icon:SetTexture(texture or QUESTION_MARK)
+	flash.text:SetText(text)
+	flash.fade:Stop()
+	flash:SetAlpha(1)
+	flash:Show()
+	flash.fade:Play()
+end
+
+-- Settings button: shows the flash for a few seconds so it can be dragged into place.
+function Ready:TestFlash()
+	if not flash then
+		CreateFlash()
+	end
+	PlaceFlash()
+	flash.testing = true
+	flash.fade:Stop()
+	flash:SetAlpha(1)
+	flash.icon:SetTexture(QUESTION_MARK)
+	flash.text:SetText("Drag to move")
+	flash:EnableMouse(true)
+	flash:Show()
+	C_Timer.After(TEST_SECONDS, function()
+		flash.testing = false
+		flash:EnableMouse(false)
+		flash.fade:Play()
+	end)
+end
+
+---------------------------------------------------------------------------
 -- Painting
 ---------------------------------------------------------------------------
 
@@ -417,7 +665,7 @@ local function SetBorder(button, color)
 	end
 end
 
-local function UpdateBar(self, bar, settings, locked, inCombat)
+local function UpdateBar(self, bar, settings, locked, inCombat, level)
 	if not (bar.panel and bar.panel:IsShown()) then
 		return
 	end
@@ -443,7 +691,7 @@ local function UpdateBar(self, bar, settings, locked, inCombat)
 
 		-- Bounce when something needs doing: missing, to remove, or someone else's buff running out.
 		local nag = state == "missing" or state == "bad" or (state == "expiring" and info and not info.mine)
-		if nag and settings.bounce then
+		if nag and level >= 1 then
 			if not button.bounce:IsPlaying() then
 				button.bounce:Play()
 			end
@@ -451,8 +699,9 @@ local function UpdateBar(self, bar, settings, locked, inCombat)
 			button.bounce:Stop()
 		end
 
+		-- Noisy and extreme: once when it happens, in combat only, never on every update.
 		local bad = state == "missing" or state == "bad"
-		if bad and not wasBad[check.key] and inCombat and settings.sound then
+		if bad and not wasBad[check.key] and inCombat and level >= 2 then
 			local now = GetTime()
 			if now - lastSound > SOUND_COOLDOWN and SOUNDKIT then
 				lastSound = now
@@ -460,6 +709,16 @@ local function UpdateBar(self, bar, settings, locked, inCombat)
 			end
 		end
 		wasBad[check.key] = bad
+		local alert = bad or state == "expiring"
+		if alert and not wasAlert[check.key] and inCombat and level >= 2 then
+			button.glowAnim:Stop()
+			button.glowAnim:Play()
+			if level >= 3 then
+				local title = check.Title and check:Title() or check.label
+				self:FlashAlert(button.icon:GetTexture(), title .. ": " .. (ALERT_TEXT[state] or ""))
+			end
+		end
+		wasAlert[check.key] = alert
 	end
 end
 
@@ -473,7 +732,8 @@ function Ready:Update()
 	end
 	local settings = db()
 	local inCombat = self:InCombat()
+	local level = ALERT_LEVEL[settings.alerts] or 1
 	for _, bar in ipairs(BARS) do
-		UpdateBar(self, bar, settings, locked, inCombat)
+		UpdateBar(self, bar, settings, locked, inCombat, level)
 	end
 end

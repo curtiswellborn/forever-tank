@@ -21,6 +21,8 @@
 --   Icon(check)         texture
 --   bar                 "checklist" (default) or "consumables": which box shows the icon
 --   clickText           tooltip line for the click (string or function(check))
+--   OnRightClick(check, button)  out of combat: open a menu (Ready:ShowMenu) to change it
+--   rightClickText      tooltip line for the right-click
 -- More states for consumables: none (missing and none in your bags), cooldown (potion).
 -- info.count: number in your bags; info.item: item ID, named in the tooltip.
 
@@ -520,8 +522,21 @@ end
 
 local ticker
 
+-- Older versions had two switches, bounce and sound; they become one alert level.
+local function MigrateAlerts(db)
+	local bounce, sound = rawget(db, "bounce"), rawget(db, "sound")
+	if bounce == nil and sound == nil then
+		return
+	end
+	if rawget(db, "alerts") == nil then
+		db.alerts = (sound and "noisy") or (bounce == false and "off") or "subtle"
+	end
+	db.bounce, db.sound = nil, nil
+end
+
 function Ready:ApplySettings()
 	self.db = FT.db.profile.ready
+	MigrateAlerts(self.db)
 	if not self.TANK_CLASSES[PLAYER_CLASS] then
 		return
 	end

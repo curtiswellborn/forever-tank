@@ -77,8 +77,9 @@ FT.defaults = {
 			iconSize = 32,
 			warnSeconds = 60, -- a buff with less left than this shows as running out
 			showWhen = "always", -- "always" | "inGroup" | "tankRole"
-			bounce = true,
-			sound = false,
+			alerts = "subtle", -- "off" | "subtle" (bounce) | "noisy" (+ sound, glow) | "extreme" (+ screen flash)
+			flashPosition = nil, -- { x, y } centre of the extreme-alert flash
+			menuUp = false, -- right-click menus on the checklist open upward
 			dimOk = true, -- fade icons that need nothing
 			formOutOfCombat = false, -- also ask for stance or form out of combat
 			checks = {}, -- [check key] = false switches a check off

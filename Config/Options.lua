@@ -54,7 +54,7 @@ local function ReadyOptions()
 		intro = {
 			type = "description",
 			order = 1,
-			name = "|cff999999One icon per check. A red icon that bounces needs doing: click it (or its key binding) to fix it. Blue means another player's buff covers you. Key bindings: Esc > Options > Key Bindings > ForeverTank.|r",
+			name = "|cff999999One icon per check. A red icon that bounces needs doing: click it (or its key binding) to fix it. Blue means another player's buff covers you. Paladins: right-click a seal to pick another one or swap the two. Key bindings: Esc > Options > Key Bindings > ForeverTank.|r",
 		},
 		shown = { type = "toggle", name = "Show the checklist", desc = "Same as /ft ready.", order = 2 },
 		locked = { type = "toggle", name = "Lock position", order = 3 },
@@ -75,7 +75,23 @@ local function ReadyOptions()
 			max = 300,
 			step = 5,
 		},
-		bounce = { type = "toggle", name = "Bounce icons that need doing", order = 7, width = "full" },
+		alerts = {
+			type = "select",
+			name = "Alerts",
+			desc = "How loudly an icon asks for something. Subtle: it bounces. Noisy: also a sound and a glow when something drops off in combat. Extreme: also a big icon in the middle of the screen that fades out.",
+			order = 7,
+			values = { off = "Off (colour only)", subtle = "Subtle (bounce)", noisy = "Noisy (+ sound and glow)", extreme = "Extreme (+ screen flash)" },
+			sorting = { "off", "subtle", "noisy", "extreme" },
+		},
+		testFlash = {
+			type = "execute",
+			name = "Place the flash",
+			desc = "Shows the extreme alert flash for a few seconds: drag it where you want it.",
+			order = 7.5,
+			func = function()
+				ready:TestFlash()
+			end,
+		},
 		dimOk = { type = "toggle", name = "Fade icons that need nothing", order = 8, width = "full" },
 		formOutOfCombat = {
 			type = "toggle",
@@ -84,7 +100,13 @@ local function ReadyOptions()
 			order = 9,
 			width = "full",
 		},
-		sound = { type = "toggle", name = "Sound when something drops in combat", order = 10, width = "full" },
+		menuUp = {
+			type = "toggle",
+			name = "Right-click menus open upward",
+			desc = "For a checklist at the bottom of your screen.",
+			order = 10,
+			width = "full",
+		},
 		checksHeader = { type = "header", name = "Checks", order = 20 },
 	}
 	for i, check in ipairs(ready.checks) do
