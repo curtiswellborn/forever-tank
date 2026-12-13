@@ -93,8 +93,9 @@ local SLOTS = {
 		key = "weapon",
 		label = "Weapon oil or stone",
 		kind = "weapon",
-		-- Brilliant Wizard Oil, Wizard Oil, Elemental Sharpening Stone, Dense Sharpening Stone
-		choices = { 20749, 20750, 18262, 12404 },
+		-- Brilliant Wizard Oil, Wizard Oil, Brilliant Mana Oil, Elemental Sharpening Stone,
+		-- Dense Sharpening Stone, Dense Weightstone (weaker ones come from FAMILIES)
+		choices = { 20749, 20750, 20748, 18262, 12404, 12643 },
 		default = CLASS == "PALADIN" and 20749 or CLASS == "WARRIOR" and 18262 or nil, -- druids: no slot
 	},
 }
@@ -118,8 +119,11 @@ local FAMILIES = {
 	{ 13455, 4623 }, -- Greater and Lesser Stoneshield Potion
 	{ 13442, 5633, 5631 }, -- Mighty, Great Rage Potion, Rage Potion
 	{ 13457, 6049 }, -- Greater Fire Protection Potion, Fire Protection Potion
-	{ 20749, 20750, 20746, 20744 }, -- Brilliant, Wizard, Lesser, Minor Wizard Oil
-	{ 18262, 12404, 7964, 2871 }, -- Elemental, Dense, Solid, Heavy Sharpening Stone
+	{ 20749, 20750, 20746, 287979, 20744 }, -- Brilliant, Wizard, Lesser (two IDs), Minor Wizard Oil
+	{ 20748, 20747, 20745 }, -- Brilliant, Lesser, Minor Mana Oil
+	-- Elemental (two IDs), Dense, Solid, Heavy, Coarse, Rough (two IDs) Sharpening Stone
+	{ 18262, 287980, 12404, 7964, 2871, 2863, 2862, 287978 },
+	{ 12643, 7965, 3241, 3240, 3239 }, -- Dense, Solid, Heavy, Coarse, Rough Weightstone
 }
 local LESSER, FAMILY_OF, NONE = {}, {}, {}
 for _, family in ipairs(FAMILIES) do
