@@ -13,4 +13,5 @@
 	<Binding name="CLICK ForeverTankConsumable4:LeftButton"/>
 	<Binding name="CLICK ForeverTankConsumable5:LeftButton"/>
 	<Binding name="CLICK ForeverTankConsumable6:LeftButton"/>
+	<Binding name="CLICK ForeverTankConsumable7:LeftButton"/>
 </Bindings>

@@ -42,7 +42,7 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
   - **Hidden in combat:** item cooldowns are hidden while `C_Secrets.ShouldCooldownsBeSecret()` is true, so ask first. Unverified: whether `GetWeaponEnchantInfo` is hidden in combat; it's read inside `pcall`.
 - **Raid markers:** on Forever, addon code may not call `SetRaidTarget`: it raises `ADDON_ACTION_FORBIDDEN`, and a forbidden call can break other secure actions (such as using bag items) until a reload. The auto-marker therefore never calls it on Forever. On other clients it isn't protected; in a raid it needs lead or assist, in a party anyone can use it. `GetRaidTargetIndex(unit)` is secret in combat: only a `~= nil` check works, so the auto-marker remembers the GUID it marked.
 - **Addon messages and chat:** blocked during chat lockdown (boss encounters). Check `C_ChatInfo.InChatMessagingLockdown()` before sending and queue sends until it ends.
-- **Instances:** creature GUIDs can be secret in dungeons and raids. The threat engine then keys a mob by its nameplate (`plate:nameplateN`) or boss frame (`boss:bossN`); see `Threat:KeyFor`. A nameplate also disappears when it leaves the screen, e.g. a tall mob under a low ceiling. So when a plate-keyed mob loses its plate in combat, its record moves to a `lost:N` key and keeps its last values until it goes stale. It is picked up again when a nameplate with the same name appears, or any nameplate if names are hidden and only one mob is lost. Its bar keeps its slot (`mob.prevKey`).
+- **Instances:** creature GUIDs can be secret in dungeons and raids. The threat engine then keys a mob by its nameplate (`plate:nameplateN`) or boss frame (`boss:bossN`); see `Threat:KeyFor`. A nameplate also disappears when it leaves the screen, e.g. a tall mob under a low ceiling. So when a plate-keyed mob loses its plate in combat, its record moves to a `lost:N` key and keeps its last values until it goes stale. It is picked up again when a nameplate with the same name appears, or any nameplate if names are hidden and only one mob is lost. Its bar keeps its slot (`mob.prevKey`). Nameplates also vanish beyond nameplate range (about 20 yards) and behind the camera, so a mob chasing a healer often goes lost: while lost, it is still updated live from any unit that shows it without a plate (your target, focus, mouseover, group members' targets), matched by the same name rule (`LostKeyFor`). A mob no unit shows (`visible == false`) is drawn grey with "out of view", so its last colour isn't mistaken for the current one.
 - **Combat log:** addons may not register `COMBAT_LOG_EVENT_UNFILTERED` on Forever. The attempt raises `ADDON_ACTION_FORBIDDEN`, which `pcall` can't catch.
 - **Addon list icon:** `## IconTexture` in the .toc works on Forever.
 
@@ -96,7 +96,7 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 - Slots:
   - food: any Well Fed buff counts;
   - flask: any flask on the slot's list counts;
-  - two elixirs: only the chosen one counts;
+  - two elixirs (a third for paladins, since Elixir of Holy Power stacks with Greater Arcane Elixir): only the chosen one counts;
   - potion: shows its cooldown, never nags;
   - weapon oil or stone: main hand, paladins and warriors only.
 - **Defaults:** each slot defaults to a pick for the class (`default` in `Modules/Ready/Consumables.lua`, with IDs taken from Forever's own item data). `ready.consumables.slots` stores only what the player changed: another item from the list, or any typed item name or ID. So a profile reset or the tab's Reset to defaults always brings the class picks back.
@@ -109,7 +109,7 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
   - Missing, and none in your bags: red border, no bounce.
   - Food is never asked for in combat.
 - **Hidden data:** potion cooldowns and the weapon enchant are cached while readable and restarted on the player's own use (`UNIT_SPELLCAST_SUCCEEDED`), like auras. Bag counts update on `BAG_UPDATE_DELAYED`, not per tick.
-- Key bindings: `ForeverTankConsumable1-6`.
+- Key bindings: `ForeverTankConsumable1-7`.
 
 ### Look and feel
 Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependency: when another addon has loaded it, its media shows up in the pickers. Built-in Blizzard media is always available.

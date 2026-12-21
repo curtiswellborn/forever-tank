@@ -57,7 +57,7 @@ local BARS = {
 		frame = "ForeverTankConsumablesFrame",
 		button = "ForeverTankConsumable",
 		title = "Consumables",
-		max = 6,
+		max = 7,
 		binding = "Consumables icon %d",
 	},
 }

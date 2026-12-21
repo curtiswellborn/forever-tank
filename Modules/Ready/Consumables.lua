@@ -1,7 +1,7 @@
 -- ForeverTank - Tank checklist: consumables
 -- Copyright (C) 2026 curtiswellborn. Licensed under the GNU GPL v3 or later; see LICENSE.
 --
--- Food, flask, two elixirs, a potion and a weapon oil or stone, shown in their own box
+-- Food, flask, two elixirs (three for paladins), a potion and a weapon oil or stone, shown in their own box
 -- ("Consumables"). Each slot uses the player's chosen item, or a default for the class when
 -- none is chosen, so resetting the settings always brings the defaults back.
 --
@@ -40,7 +40,8 @@ local POTION_COOLDOWN = 120
 local WEAPON_DURATION = 1800 -- oils and stones last 30 minutes
 local QUESTION_MARK = 134400
 
-local ELIXIRS = { 13445, 8951, 250335, 250334, 13454, 13452, 9206, 250351, 250329, 20004 }
+local ELIXIRS = { 250329, 13445, 8951, 250335, 250334, 13454, 21546, 13452, 9206, 250351, 20004 }
+local PALADIN = CLASS == "PALADIN"
 
 -- kind: "food" (any Well Fed counts), "flask" (any flask on the list counts), "elixir" (the
 -- chosen one), "potion" (cooldown), "weapon" (main hand oil or stone).
@@ -50,9 +51,10 @@ local SLOTS = {
 		label = "Food",
 		kind = "food",
 		-- Chimaerok Chops, Savory Turtle Stew, Clam Linguine (Stamina); Smoked Desert Dumplings,
-		-- Steaming Stag Steak (Strength); Lobster Stew (spell damage)
-		choices = { 21023, 250068, 250081, 20452, 250071, 13933 },
-		default = 21023,
+		-- Steaming Stag Steak (Strength); Lobster Stew, Baked Salmon (spell damage)
+		choices = { 21023, 250068, 250081, 20452, 250071, 13933, 13935 },
+		-- Paladin threat comes from spell power: Lobster Stew. The others take Chimaerok Chops.
+		default = PALADIN and 13933 or 21023,
 	},
 	{
 		key = "flask",
@@ -68,7 +70,8 @@ local SLOTS = {
 		label = "Elixir",
 		kind = "elixir",
 		choices = ELIXIRS,
-		default = 13445, -- Elixir of Greater Defense (Forever's top armor elixir)
+		-- Paladins: Elixir of the Phalanx. The others: Elixir of Greater Defense (top armor elixir).
+		default = PALADIN and 250329 or 13445,
 		duration = 3600,
 	},
 	{
@@ -77,26 +80,35 @@ local SLOTS = {
 		kind = "elixir",
 		choices = ELIXIRS,
 		-- Paladin threat comes from spell power; the others take Elixir of Greater Fortitude.
-		default = CLASS == "PALADIN" and 13454 or 250335,
+		default = PALADIN and 13454 or 250335,
+		duration = 3600,
+	},
+	{
+		key = "elixir3",
+		label = "Third elixir",
+		kind = "elixir",
+		choices = ELIXIRS,
+		-- Paladins only: Elixir of Holy Power stacks with Greater Arcane Elixir. No slot for others.
+		default = PALADIN and 21546 or nil,
 		duration = 3600,
 	},
 	{
 		key = "potion",
 		label = "Potion",
 		kind = "potion",
-		-- Major Healing, Greater Stoneshield, Major Mana, Mighty Rage, Free Action,
-		-- Greater Fire Protection, Living Action
-		choices = { 13446, 13455, 13444, 13442, 5634, 13457, 20008 },
+		-- Major Healing, Greater Stoneshield, Major Spellblasting, Major Mana, Mighty Rage,
+		-- Free Action, Greater Fire Protection, Living Action
+		choices = { 13446, 13455, 250937, 13444, 13442, 5634, 13457, 20008 },
 		default = 13446,
 	},
 	{
 		key = "weapon",
 		label = "Weapon oil or stone",
 		kind = "weapon",
-		-- Brilliant Wizard Oil, Wizard Oil, Brilliant Mana Oil, Elemental Sharpening Stone,
-		-- Dense Sharpening Stone, Dense Weightstone (weaker ones come from FAMILIES)
-		choices = { 20749, 20750, 20748, 18262, 12404, 12643 },
-		default = CLASS == "PALADIN" and 20749 or CLASS == "WARRIOR" and 18262 or nil, -- druids: no slot
+		-- Frost Oil, Shadow Oil, Brilliant Wizard Oil, Wizard Oil, Brilliant Mana Oil, Elemental
+		-- Sharpening Stone, Dense Sharpening Stone, Dense Weightstone (weaker ones from FAMILIES)
+		choices = { 3829, 3824, 20749, 20750, 20748, 18262, 12404, 12643 },
+		default = PALADIN and 3829 or CLASS == "WARRIOR" and 18262 or nil, -- druids: no slot
 	},
 }
 Ready.consumableSlots = SLOTS
@@ -114,9 +126,11 @@ local FAMILIES = {
 	{ 250351, 9206, 13453 }, -- Elixir of the Grizzly, Elixir of Greater Strength, Elixir of Brute Force
 	{ 13452, 9187 }, -- Elixir of the Mongoose, Elixir of Greater Agility
 	{ 21023, 250068, 250081, 16971 }, -- Stamina food: Chimaerok Chops, then the +Stamina stews
+	{ 13933, 13935, 13931 }, -- Spell damage food: Lobster Stew, Baked Salmon, Nightfin Soup
 	{ 13446, 3928, 1710, 929 }, -- Major, Superior, Greater Healing Potion, Healing Potion
 	{ 13444, 13443, 6149 }, -- Major, Superior, Greater Mana Potion
 	{ 13455, 4623 }, -- Greater and Lesser Stoneshield Potion
+	{ 250937, 250936, 250935, 250934, 250933, 250932 }, -- Major to Minor Spellblasting Potion
 	{ 13442, 5633, 5631 }, -- Mighty, Great Rage Potion, Rage Potion
 	{ 13457, 6049 }, -- Greater Fire Protection Potion, Fire Protection Potion
 	{ 20749, 20750, 20746, 287979, 20744 }, -- Brilliant, Wizard, Lesser (two IDs), Minor Wizard Oil
@@ -262,7 +276,12 @@ local function CooldownsHidden()
 	return secret == true
 end
 
-local POTION_SLOT = SLOTS[5]
+local POTION_SLOT
+for _, slot in ipairs(SLOTS) do
+	if slot.kind == "potion" then
+		POTION_SLOT = slot
+	end
+end
 
 local function RefreshPotionCooldown()
 	local id = Ready:ConsumableItem(POTION_SLOT)
