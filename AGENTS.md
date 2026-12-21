@@ -98,7 +98,7 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
   - flask: any flask on the slot's list counts;
   - two elixirs (a third for paladins, since Elixir of Holy Power stacks with Greater Arcane Elixir): only the chosen one counts;
   - potion: shows its cooldown, never nags;
-  - weapon oil or stone: main hand, paladins and warriors only.
+  - weapon oil or stone: main hand. Druids get a weightstone, since stones raise feral damage on Forever.
 - **Defaults:** each slot defaults to a pick for the class (`default` in `Modules/Ready/Consumables.lua`, with IDs taken from Forever's own item data). `ready.consumables.slots` stores only what the player changed: another item from the list, or any typed item name or ID. So a profile reset or the tab's Reset to defaults always brings the class picks back.
 - **Icons:** each shows the item you should have, whether you carry it or not. The tooltip title is `Slot: Item`, and the icon shows the buff's time left (or the potion cooldown) and the bag count.
 - **Weaker versions** (`FAMILIES` in `Consumables.lua`, best first, e.g. Elixir of Greater Defense > Elixir of Defense > Elixir of Lesser Defense) count with an orange corner mark (and an orange border when nothing else colours it). The mark shows when the buff on you is from a weaker version, or when only a weaker version is in your bags; the click then uses the best one you carry. Food can't be told apart: every food gives "Well Fed", so it's only judged by what's in your bags.
