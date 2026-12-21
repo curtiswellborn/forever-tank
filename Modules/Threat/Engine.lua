@@ -365,8 +365,21 @@ local function UpdateMob(guid, unit, now)
 	return true
 end
 
+-- A unit with a hidden GUID and no nameplate (e.g. your target, out of nameplate range while it
+-- chases a healer) can still be read: if it is a mob that lost its nameplate, its lost: record
+-- is updated from this unit so its colour stays live.
+local function LostKeyFor(unit)
+	if not UnitExists(unit) or IsTrue(UnitIsPlayer(unit)) or IsTrue(UnitIsDead(unit))
+		or not IsTrue(UnitCanAttack("player", unit), true) then
+		return nil
+	end
+	local mob = FindLost(unit)
+	return mob and mob.guid or nil
+end
+
 local function Consider(unit, now)
-	local guid = Threat:KeyFor(unit) -- nil: hidden GUID and no nameplate, so the mob can't be keyed
+	-- nil: hidden GUID, no nameplate and no lost record, so the mob can't be keyed
+	local guid = Threat:KeyFor(unit) or LostKeyFor(unit)
 	if not guid or seen[guid] then
 		return
 	end

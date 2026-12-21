@@ -50,6 +50,7 @@ local COLOR_LOST = { 0.85, 0.15, 0.15 }
 local COLOR_UNKNOWN = { 0.45, 0.45, 0.45 }
 local COLOR_TANKED = { 0.2, 0.45, 0.95 } -- another tank in the group has it
 local COLOR_OUTSIDE = { 0.5, 0.4, 0.6 } -- someone outside the group has it
+local COLOR_UNSEEN = { 0.32, 0.32, 0.36 } -- no unit shows the mob right now: last values only
 
 local db
 local anchor, title, hint, empty
@@ -720,7 +721,10 @@ local STATE_COLOR = {
 local STATE_TEXT = { held = "tanking", close = "losing it", lost = "lost", tanked = "tank", outside = "other group", unknown = "" }
 
 local function Fill(v, mob, rank)
-	local color = STATE_COLOR[mob.state] or COLOR_UNKNOWN
+	-- An unseen mob (out of nameplate range, behind the camera) keeps its last values, which may
+	-- be old: grey it out so a stale "tanking" never hides a mob chasing your healer.
+	local unseen = mob.visible == false
+	local color = unseen and COLOR_UNSEEN or STATE_COLOR[mob.state] or COLOR_UNKNOWN
 	v.bar:SetStatusBarColor(color[1], color[2], color[3])
 
 	-- Full bar = safe. While tanking the fill is the lead; otherwise how close you are to
@@ -753,7 +757,9 @@ local function Fill(v, mob, rank)
 		v.left:SetText(format("#%d ?", rank))
 	end
 
-	if mob.leadPct then
+	if unseen then
+		v.right:SetText("out of view")
+	elseif mob.leadPct then
 		v.right:SetText(format("%.0f%%  %+.0f%%", mob.playerScaledPct or 0, mob.leadPct))
 	elseif mob.playerScaledPct == nil or not SafeText(v.right, "%.0f%%", mob.playerScaledPct) then
 		v.right:SetText(STATE_TEXT[mob.state] or "")
@@ -879,9 +885,12 @@ function Bars:DebugClicks()
 		local unit = button:GetAttribute("unit")
 		local guid = unit and PlainGUID(unit)
 		local mob = slotGUID[i] and Threat:GetMobs() and byGUID[slotGUID[i]]
-		print(format("  slot %d: mob %s | unit %s (%s) | type1 %s | button shown %s visible %s protected %s | bar mouse %s protected %s",
+		print(format("  slot %d: mob %s%s | macro %s, name %s | unit %s (%s) | type1 %s | button shown %s visible %s protected %s | bar mouse %s protected %s",
 			i,
-			mob and "yes" or "-",
+			mob and tostring(mob.guid) or "-",
+			mob and (mob.visible == false and " (out of view)" or "") or "",
+			tostring(hasMacro[i]),
+			boundName[i] and "readable" or "none",
 			tostring(unit),
 			unit and (guid and (mob and guid == mob.guid and "matches" or "other mob") or "no unit") or "-",
 			tostring(button:GetAttribute("type1")),
