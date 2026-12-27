@@ -37,6 +37,10 @@ local function ReadyModule()
 	return FT:GetModule("Ready")
 end
 
+-- Per talent group: show the checklist and consumables automatically in a tank spec, or always.
+local TALENT_MODES = { auto = "Automatic (tank spec only)", show = "Always show", hide = "Always hide" }
+local TALENT_ORDER = { "auto", "show", "hide" }
+
 -- Tank checklist tab: general options, then only the logged-in class's checks and choices.
 local function ReadyOptions()
 	local ready = ReadyModule()
@@ -64,6 +68,36 @@ local function ReadyOptions()
 			order = 4,
 			values = { always = "Always", inGroup = "Only in a group", tankRole = "Only when I'm a tank (role or Main Tank)" },
 			sorting = { "always", "inGroup", "tankRole" },
+		},
+		talentsPrimary = {
+			type = "select",
+			name = "Primary talents",
+			desc = "Automatic: the checklist and consumables show only in a tank spec (paladin: Holy Shield, warrior: Shield Slam; druids always count as tanks).",
+			order = 4.1,
+			values = TALENT_MODES,
+			sorting = TALENT_ORDER,
+			get = function()
+				return FT.db.profile.ready.talents.primary
+			end,
+			set = function(_, value)
+				FT.db.profile.ready.talents.primary = value
+				FT:ApplySettings()
+			end,
+		},
+		talentsSecondary = {
+			type = "select",
+			name = "Secondary talents",
+			desc = "The same for your second talent set (dual spec).",
+			order = 4.2,
+			values = TALENT_MODES,
+			sorting = TALENT_ORDER,
+			get = function()
+				return FT.db.profile.ready.talents.secondary
+			end,
+			set = function(_, value)
+				FT.db.profile.ready.talents.secondary = value
+				FT:ApplySettings()
+			end,
 		},
 		iconSize = { type = "range", name = "Icon size", order = 5, min = 20, max = 48, step = 1 },
 		warnSeconds = {

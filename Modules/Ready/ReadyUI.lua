@@ -372,7 +372,7 @@ end
 
 local function WantShown(bar)
 	local settings = db()
-	if not Settings(bar).shown or not bar.shown[1] then
+	if not Settings(bar).shown or not bar.shown[1] or not Ready:TalentsAllow() then
 		return false
 	end
 	if settings.showWhen == "inGroup" then

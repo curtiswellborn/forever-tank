@@ -77,6 +77,8 @@ FT.defaults = {
 			iconSize = 32,
 			warnSeconds = 60, -- a buff with less left than this shows as running out
 			showWhen = "always", -- "always" | "inGroup" | "tankRole"
+			-- Per talent group: "auto" (only in a tank spec) | "show" | "hide"
+			talents = { primary = "auto", secondary = "auto" },
 			alerts = "subtle", -- "off" | "subtle" (bounce) | "noisy" (+ sound, glow) | "extreme" (+ screen flash)
 			flashPosition = nil, -- { x, y } centre of the extreme-alert flash
 			menuUp = false, -- right-click menus on the checklist open upward

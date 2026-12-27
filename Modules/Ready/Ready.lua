@@ -120,6 +120,53 @@ function Ready:Knows(spell)
 end
 
 ---------------------------------------------------------------------------
+-- Talent groups: show the boxes in a tank spec, or as the player sets it per group
+---------------------------------------------------------------------------
+
+-- A talent only tank builds take. Druids have none (Feral is both bear and cat), so a druid
+-- counts as a tank in any spec unless the player hides a talent group.
+local TANK_TALENT = {
+	PALADIN = { id = 20925, en = "Holy Shield" },
+	WARRIOR = { id = 23922, en = "Shield Slam" },
+}
+local TANK_TALENT_LEVEL = 40 -- below this the talent can't be taken yet, so the boxes stay
+
+-- 1 = primary, 2 = secondary talents (1 on a client without dual spec).
+function Ready:TalentGroup()
+	local get = GetActiveTalentGroup or (C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup)
+	local ok, group = false, nil
+	if get then
+		ok, group = pcall(get)
+	end
+	return (ok and Plain(group) == 2) and 2 or 1
+end
+
+function Ready:InTankSpec()
+	local talent = TANK_TALENT[PLAYER_CLASS]
+	if not talent or (Plain(UnitLevel("player")) or 0) < TANK_TALENT_LEVEL then
+		return true
+	end
+	return self:Knows(talent)
+end
+
+-- The "Primary talents" and "Secondary talents" settings: "auto" (only in a tank spec),
+-- "show" or "hide".
+function Ready:TalentsAllow()
+	local talents = self.db and self.db.talents
+	local mode = talents and talents[self:TalentGroup() == 2 and "secondary" or "primary"] or "auto"
+	if mode == "show" then
+		return true
+	elseif mode == "hide" then
+		return false
+	end
+	return self:InTankSpec()
+end
+
+function Ready:TalentsChanged()
+	self:QueueLayout()
+end
+
+---------------------------------------------------------------------------
 -- Aura cache
 ---------------------------------------------------------------------------
 
@@ -499,6 +546,10 @@ function Ready:Probe()
 			info and info.caster and (" by " .. info.caster) or "",
 			info and info.suggest and (", use " .. info.suggest) or ""))
 	end
+	local talents = self.db.talents or {}
+	local group = self:TalentGroup()
+	print(format("  talents: %s group, setting %s, tank spec %s, shown %s", group == 2 and "secondary" or "primary",
+		tostring(talents[group == 2 and "secondary" or "primary"]), tostring(self:InTankSpec()), tostring(self:TalentsAllow())))
 	if self.ProbeConsumables then
 		self:ProbeConsumables()
 	end
@@ -562,6 +613,11 @@ function Ready:OnEnable()
 	self:RegisterEvent("PLAYER_REGEN_ENABLED")
 	self:RegisterEvent("GROUP_ROSTER_UPDATE")
 	self:RegisterEvent("PLAYER_ROLES_ASSIGNED", "GROUP_ROSTER_UPDATE")
+	local register = ns.Threat and ns.Threat.SafeRegister
+	if register then -- not every client has these; SPELLS_CHANGED also fires on a swap
+		register(self, "ACTIVE_TALENT_GROUP_CHANGED", "TalentsChanged")
+		register(self, "PLAYER_TALENT_UPDATE", "TalentsChanged")
+	end
 	if self.EnableConsumables then
 		self:EnableConsumables()
 	end
