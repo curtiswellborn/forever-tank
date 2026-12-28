@@ -122,6 +122,7 @@ Ready.consumableSlots = SLOTS
 for _, slot in ipairs(SLOTS) do
 	slot.names = {} -- buff names that count for this slot, filled by Rebuild
 	slot.lesserNames = {} -- buffs from weaker versions of the chosen item
+	slot.others = {} -- flask only: { name } lists for the other flasks (one at a time)
 end
 
 -- Weaker versions of the same consumable, best first (Forever item IDs). A weaker one counts,
@@ -331,6 +332,7 @@ local function Rebuild()
 	for _, slot in ipairs(SLOTS) do
 		wipe(slot.names)
 		wipe(slot.lesserNames)
+		wipe(slot.others)
 		ResolveSlot(slot)
 		local id = slot.item
 		if slot.kind == "food" then
@@ -348,11 +350,11 @@ local function Rebuild()
 					Ready:TrackBuff({ en = name }, slot.duration)
 				end
 			end
-			if slot.kind == "flask" then -- any flask counts as a flask
+			if slot.kind == "flask" then -- flasks don't stack: another one is up, but marked
 				for _, other in ipairs(slot.choices) do
 					local name = ItemSpell(other)
-					if name and name ~= chosen then
-						slot.names[#slot.names + 1] = name
+					if name and name ~= chosen and other ~= id and not (FAMILY_OF[id] and FAMILY_OF[id] == FAMILY_OF[other]) then
+						slot.others[#slot.others + 1] = { name }
 						Ready:TrackBuff({ en = name }, slot.duration)
 					end
 				end
@@ -417,6 +419,7 @@ local function Evaluate(check)
 	info.mine = true
 	info.item = id -- the tooltip names it
 	info.lesser = nil
+	info.other = nil
 
 	if slot.kind == "potion" then
 		local left = potionEnds - GetTime()
@@ -447,6 +450,15 @@ local function Evaluate(check)
 			info.lesser = "buff"
 		end
 	end
+	if state == "missing" then -- another flask: up, with the mark (drinking yours replaces it)
+		for _, other in ipairs(slot.others) do
+			state, remaining = Ready:BuffState(other)
+			if state ~= "missing" then
+				info.lesser, info.other = "other", other[1]
+				break
+			end
+		end
+	end
 	if state ~= "missing" then
 		return state == "covered" and "ok" or state, remaining, info
 	end
@@ -461,7 +473,9 @@ end
 local function LesserText(check)
 	local info, slot = check.info, check.slot
 	local best = Ready:ItemName(slot.item) or "the better one"
-	if info.lesser == "buff" then
+	if info.lesser == "other" then
+		return "Another flask is on you: " .. info.other .. ". Wanted: " .. best .. ". Drinking it replaces the other one."
+	elseif info.lesser == "buff" then
 		return "A weaker version is on you. Better: " .. best .. "."
 	elseif info.lesser == "bags" then
 		return "You only have a weaker version: " .. (Ready:ItemName(slot.use) or "?") .. ". Better: " .. best .. "."

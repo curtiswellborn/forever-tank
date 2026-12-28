@@ -96,7 +96,7 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 - Part of the `Ready` module, in its own movable box ("Consumables", frame `ForeverTankConsumablesFrame`). It is first placed under the checklist and shown with `/ft cons`. Settings live in `ready.consumables`, with their own tab. Tank classes only.
 - Slots:
   - food: any Well Fed buff counts;
-  - flask: any flask on the slot's list counts;
+  - flask: only the chosen one counts as up. Another flask from the list (flasks don't stack) shows its timer with the orange mark and a tooltip naming it, and the click drinks yours to replace it;
   - two elixirs (a third for paladins, since Elixir of Holy Power stacks with Greater Arcane Elixir): only the chosen one counts;
   - potion: shows its cooldown, never nags;
   - weapon oil or stone: main hand. Druids get a weightstone, since stones raise feral damage on Forever.
