@@ -28,18 +28,18 @@ Type `/ft` in game for commands, or `/ft config` for settings.
 
 ## Install
 
-The same download works on Windows and Mac.
+**Easiest:** install ForeverTank from [CurseForge](https://www.curseforge.com/projects/1840189) with the CurseForge app, which also keeps it up to date. Other addon managers such as [WowUp](https://wowup.io) can install it from CurseForge or from this GitHub page.
 
-1. Download the latest `ForeverTank-vX.Y.Z.zip` from [Releases](https://github.com/curtiswellborn/forever-tank/releases/latest).
+**By hand** (the same download works on Windows and Mac):
+
+1. Download the latest `ForeverTank-vX.Y.Z.zip` from [Releases](https://github.com/curtiswellborn/forever-tank/releases/latest) or CurseForge.
 2. Close the game.
 3. Unzip it into your AddOns folder, so you end up with an `AddOns/ForeverTank` folder:
    - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`
    - **Mac:** `/Applications/World of Warcraft/_forever_/Interface/AddOns`
 4. Start the game and check that **ForeverTank** is ticked in the AddOns list on the character screen.
 
-To update, repeat the steps with the newer zip (replace the old folder).
-
-**Prefer automatic updates?** Addon managers such as [WowUp](https://wowup.io) can install and update ForeverTank straight from this GitHub page.
+To update by hand, repeat the steps with the newer zip (replace the old folder).
 
 ## Development
 

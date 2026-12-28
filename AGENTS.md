@@ -162,5 +162,5 @@ Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependenc
 ## Releases and versioning
 - SemVer tags: `vMAJOR.MINOR.PATCH`, with `-alpha.N` / `-beta.N` for test builds. Stay on `0.0.x` / `0.x` until the maintainer declares a public release (`v1.0.0`).
 - Pushing a tag runs `.github/workflows/release.yml`: the BigWigs packager fetches the `.pkgmeta` externals, replaces `@project-version@` in the .toc, and publishes `ForeverTank-<tag>-forever.zip` on GitHub Releases.
-- Players install by unzipping that release into their AddOns folder (see README). No custom installers.
+- Players install from CurseForge (project 1840189, uploaded by the same workflow) or by unzipping the GitHub release into their AddOns folder (see README). No custom installers.
 - In a dev checkout `FT.version` is `dev`, and tooltips and the settings title show just "ForeverTank" (`FT.title`).
