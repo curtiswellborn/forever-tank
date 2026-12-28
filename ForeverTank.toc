@@ -22,6 +22,7 @@ Core\Launcher.lua
 
 Modules\Threat\Engine.lua
 Modules\Threat\Bars.lua
+Modules\Threat\Table.lua
 Modules\PullTimer\PullTimer.lua
 Modules\AutoMark\AutoMark.lua
 Modules\Plan\Plan.lua

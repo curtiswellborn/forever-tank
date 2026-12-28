@@ -149,14 +149,31 @@ function Ready:InTankSpec()
 	return self:Knows(talent)
 end
 
--- The "Primary talents" and "Secondary talents" settings: "auto" (only in a tank spec),
--- "show" or "hide".
-function Ready:TalentsAllow()
+-- The "Primary talents" and "Secondary talents" settings: "auto" (tank spec or off-spec, by
+-- talent), "show" (always the tank spec), "offspec" (always the off-spec) or "hide" (both boxes).
+function Ready:TalentMode()
 	local talents = self.db and self.db.talents
-	local mode = talents and talents[self:TalentGroup() == 2 and "secondary" or "primary"] or "auto"
+	return talents and talents[self:TalentGroup() == 2 and "secondary" or "primary"] or "auto"
+end
+
+-- "tank" or "offspec": in an off-spec the checklist hides and the consumables switch to the
+-- off-spec items.
+function Ready:SpecRole()
+	local mode = self:TalentMode()
+	if mode == "offspec" then
+		return "offspec"
+	elseif mode == "auto" and not self:InTankSpec() then
+		return "offspec"
+	end
+	return "tank"
+end
+
+-- True when the checklist shows for the active talent group.
+function Ready:TalentsAllow()
+	local mode = self:TalentMode()
 	if mode == "show" then
 		return true
-	elseif mode == "hide" then
+	elseif mode == "hide" or mode == "offspec" then
 		return false
 	end
 	return self:InTankSpec()
@@ -546,10 +563,10 @@ function Ready:Probe()
 			info and info.caster and (" by " .. info.caster) or "",
 			info and info.suggest and (", use " .. info.suggest) or ""))
 	end
-	local talents = self.db.talents or {}
 	local group = self:TalentGroup()
-	print(format("  talents: %s group, setting %s, tank spec %s, shown %s", group == 2 and "secondary" or "primary",
-		tostring(talents[group == 2 and "secondary" or "primary"]), tostring(self:InTankSpec()), tostring(self:TalentsAllow())))
+	print(format("  talents: %s group, setting %s, tank spec %s, checklist shown %s, consumables for %s",
+		group == 2 and "secondary" or "primary", tostring(self:TalentMode()), tostring(self:InTankSpec()),
+		tostring(self:TalentsAllow()), self:SpecRole()))
 	if self.ProbeConsumables then
 		self:ProbeConsumables()
 	end

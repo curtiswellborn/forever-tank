@@ -44,6 +44,14 @@ FT.defaults = {
 			texture = "Blizzard",
 			font = "Friz Quadrata TT",
 			fontSize = 11,
+			-- The threat table window (/ft table): your target's tanks and anyone above the tank.
+			table = {
+				shown = false,
+				locked = false,
+				position = nil,
+				width = 200,
+				maxOthers = 5, -- rows for players who aren't tanks
+			},
 		},
 		pull = {
 			enabled = true,
@@ -77,7 +85,8 @@ FT.defaults = {
 			iconSize = 32,
 			warnSeconds = 60, -- a buff with less left than this shows as running out
 			showWhen = "always", -- "always" | "inGroup" | "tankRole"
-			-- Per talent group: "auto" (only in a tank spec) | "show" | "hide"
+			-- Per talent group: "auto" (tank spec or off-spec by talent) | "show" (tank) |
+			-- "offspec" (checklist hidden, off-spec consumables) | "hide" (both boxes)
 			talents = { primary = "auto", secondary = "auto" },
 			alerts = "subtle", -- "off" | "subtle" (bounce) | "noisy" (+ sound, glow) | "extreme" (+ screen flash)
 			flashPosition = nil, -- { x, y } centre of the extreme-alert flash
@@ -102,7 +111,9 @@ FT.defaults = {
 				position = nil,
 				nagWhere = "raid", -- "raid" | "instance" | "always": where a missing one turns red
 				menuUp = false, -- the right-click item menu opens upward instead of down
-				slots = {}, -- [slot key] = { off = true, item = item ID or typed name }
+				slots = {}, -- [slot key] = { off = true, item = item ID or typed name }, tank spec
+				osSlots = {}, -- the same for the off-spec
+				offspec = true, -- keep the box, with off-spec items, while in an off-spec
 			},
 		},
 		minimap = {
@@ -249,6 +260,7 @@ local HELP = {
 	"  /ft pull [seconds]  - start a pull countdown (no number = custom time; 0 or 'cancel' stops it)",
 	"  /ft lock  - lock or unlock all ForeverTank frames",
 	"  /ft toggle <threat|pull|mark|plan|ready>  - enable or disable a feature",
+	"  /ft table  - show or hide the threat table of your target (tanks and anyone above the tank)",
 	"  /ft threat [watch|probe]  - print tracked mobs (watch: every 2s in combat; probe: what the game shows for your target)",
 	"  /ft plan [send|post]  - show the raid plan; send it to the group or post it in chat (leader or assist)",
 	"  /ft ready [probe]  - show or hide the tank checklist (probe: what the game shows for your buffs)",
@@ -264,6 +276,12 @@ function FT:SlashCommand(input)
 
 	if cmd == "threat" then
 		return self:GetModule("Threat"):SlashCommand(arg)
+	elseif cmd == "table" then
+		local threat = self:GetModule("Threat")
+		if not threat:IsEnabled() then
+			return self:Print("Threat bars are disabled. /ft toggle threat to enable them.")
+		end
+		return threat:GetModule("Table"):Toggle()
 	elseif cmd == "toggle" then
 		local key = arg and FEATURE_ALIASES[arg]
 		if not key then
@@ -275,8 +293,9 @@ function FT:SlashCommand(input)
 	elseif cmd == "lock" then
 		local profile = self.db.profile
 		local lock = not (profile.threat.locked and profile.pull.locked and profile.plan.locked and profile.ready.locked
-			and profile.ready.consumables.locked)
+			and profile.ready.consumables.locked and profile.threat.table.locked)
 		profile.threat.locked = lock
+		profile.threat.table.locked = lock
 		profile.pull.locked = lock
 		profile.plan.locked = lock
 		profile.ready.locked = lock

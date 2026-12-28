@@ -5,6 +5,9 @@
 -- ("Consumables"). Each slot uses the player's chosen item, or a default for the class when
 -- none is chosen, so resetting the settings always brings the defaults back.
 --
+-- There are two sets: one for a tank spec and one for the off-spec (Ret, Fury or Arms, cat),
+-- each with its own defaults and saved choices. Ready:SpecRole() says which one is active.
+--
 -- Buff slots show the buff's time left; when it's missing and the item is in your bags, a click
 -- uses it. The potion shows its cooldown instead. Item IDs are from the game's own data on
 -- Forever (some items there have Forever-only IDs or names).
@@ -41,7 +44,7 @@ local WEAPON_DURATION = 1800 -- oils and stones last 30 minutes
 local QUESTION_MARK = 134400
 
 local ELIXIRS = { 250329, 13445, 8951, 250335, 250334, 13454, 21546, 13452, 9206, 250351, 12451, 12460, 20004 }
--- A slot's default for the logged-in class; nil means the class has no such slot.
+-- A slot's default for the logged-in class; nil means the class has no such slot in that set.
 local function ByClass(picks)
 	return picks[CLASS]
 end
@@ -56,8 +59,10 @@ local SLOTS = {
 		-- Chimaerok Chops, Savory Turtle Stew, Clam Linguine (Stamina); Smoked Desert Dumplings,
 		-- Steaming Stag Steak, Bear Bruscitti (Strength); Lobster Stew, Baked Salmon (spell damage)
 		choices = { 21023, 250068, 250081, 20452, 250071, 250070, 13933, 13935 },
-		-- Paladin threat comes from spell power: Lobster Stew.
-		default = ByClass({ PALADIN = 13933, WARRIOR = 250081, DRUID = 250081 }),
+		-- Paladin threat comes from spell power: Lobster Stew. Off-spec: spell damage for Ret,
+		-- Strength for Fury and cat.
+		tank = ByClass({ PALADIN = 13933, WARRIOR = 250081, DRUID = 250081 }),
+		offspec = ByClass({ PALADIN = 13933, WARRIOR = 20452, DRUID = 250070 }),
 	},
 	{
 		key = "flask",
@@ -66,7 +71,8 @@ local SLOTS = {
 		-- Titans, Supreme Power, Distilled Wisdom, Chromatic Resistance, Natural Precision,
 		-- Petrification
 		choices = { 13510, 13512, 13511, 13513, 274275, 13506 },
-		default = 13510,
+		tank = 13510,
+		offspec = ByClass({ PALADIN = 13512, WARRIOR = 13510, DRUID = 13510 }),
 		duration = 7200,
 	},
 	{
@@ -74,8 +80,9 @@ local SLOTS = {
 		label = "Elixir",
 		kind = "elixir",
 		choices = ELIXIRS,
-		-- Elixir of the Phalanx gives health and armor.
-		default = 250329,
+		-- Elixir of the Phalanx gives health and armor. Off-spec: Elixir of the Mongoose.
+		tank = 250329,
+		offspec = 13452,
 		duration = 3600,
 	},
 	{
@@ -84,8 +91,9 @@ local SLOTS = {
 		kind = "elixir",
 		choices = ELIXIRS,
 		-- Paladin threat comes from spell power; warriors and druids take agility (Phalanx
-		-- already gives health).
-		default = ByClass({ PALADIN = 13454, WARRIOR = 13452, DRUID = 13452 }),
+		-- already gives health). Off-spec: Greater Arcane Elixir for Ret, Juju Power for others.
+		tank = ByClass({ PALADIN = 13454, WARRIOR = 13452, DRUID = 13452 }),
+		offspec = ByClass({ PALADIN = 13454, WARRIOR = 12451, DRUID = 12451 }),
 		duration = 3600,
 	},
 	{
@@ -93,8 +101,10 @@ local SLOTS = {
 		label = "Third elixir",
 		kind = "elixir",
 		choices = ELIXIRS,
-		-- Paladins only: Elixir of Holy Power stacks with Greater Arcane Elixir. No slot for others.
-		default = ByClass({ PALADIN = 21546 }),
+		-- Tank: paladins only, since Elixir of Holy Power stacks with Greater Arcane Elixir.
+		-- Off-spec: Holy Power for Ret, Juju Might for the others.
+		tank = ByClass({ PALADIN = 21546 }),
+		offspec = ByClass({ PALADIN = 21546, WARRIOR = 12460, DRUID = 12460 }),
 		duration = 3600,
 	},
 	{
@@ -105,7 +115,9 @@ local SLOTS = {
 		-- Mighty Rage, Free Action, Greater Fire Protection, Living Action
 		choices = { 13455, 13446, 250937, 250943, 13444, 13442, 5634, 13457, 20008 },
 		-- Greater Stoneshield, the tank potion. Healing potions stay a right-click away.
-		default = 13455,
+		-- Off-spec: Major Spellblasting for Ret, Mighty Rage (rage and Strength) for the others.
+		tank = 13455,
+		offspec = ByClass({ PALADIN = 250937, WARRIOR = 13442, DRUID = 13442 }),
 	},
 	{
 		key = "weapon",
@@ -115,7 +127,9 @@ local SLOTS = {
 		-- Sharpening Stone, Dense Sharpening Stone, Dense Weightstone (weaker ones from FAMILIES)
 		choices = { 3829, 3824, 20749, 20750, 20748, 18262, 12404, 12643 },
 		-- Stones also raise feral damage on Forever, so druids take a Dense Weightstone.
-		default = ByClass({ PALADIN = 3829, WARRIOR = 18262, DRUID = 12643 }),
+		-- Off-spec: Shadow Oil for Ret, Dense Sharpening Stone for Fury.
+		tank = ByClass({ PALADIN = 3829, WARRIOR = 18262, DRUID = 12643 }),
+		offspec = ByClass({ PALADIN = 3824, WARRIOR = 12404, DRUID = 12643 }),
 	},
 }
 Ready.consumableSlots = SLOTS
@@ -123,6 +137,7 @@ for _, slot in ipairs(SLOTS) do
 	slot.names = {} -- buff names that count for this slot, filled by Rebuild
 	slot.lesserNames = {} -- buffs from weaker versions of the chosen item
 	slot.others = {} -- flask only: { name } lists for the other flasks (one at a time)
+	slot.default = slot.tank -- the active set's default, set by ApplyRole
 end
 
 -- Weaker versions of the same consumable, best first (Forever item IDs). A weaker one counts,
@@ -169,6 +184,37 @@ local function Settings()
 	return FT.db.profile.ready.consumables
 end
 
+local role = "tank" -- the set the slots are built for: "tank" or "offspec"
+
+-- A slot's default in a set (the active one when which is nil).
+function Ready:ConsumableDefault(slot, which)
+	if (which or role) == "offspec" then
+		return slot.offspec
+	end
+	return slot.tank
+end
+
+-- The saved choices of a set: [slot key] = { off = true, item = id or name }.
+function Ready:ConsumableChoices(which)
+	local settings = Settings()
+	if (which or role) == "offspec" then
+		settings.osSlots = settings.osSlots or {}
+		return settings.osSlots
+	end
+	return settings.slots
+end
+
+function Ready:ConsumableRole()
+	return role
+end
+
+local function ApplyRole()
+	role = Ready:SpecRole()
+	for _, slot in ipairs(SLOTS) do
+		slot.default = Ready:ConsumableDefault(slot, role)
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Items
 ---------------------------------------------------------------------------
@@ -209,7 +255,7 @@ local function Resolve(value)
 end
 
 local function Override(slot)
-	local saved = Settings().slots[slot.key]
+	local saved = Ready:ConsumableChoices()[slot.key]
 	return saved and saved.item
 end
 
@@ -232,8 +278,8 @@ function Ready:ConsumableItem(slot)
 	return slot.item, slot.notFound
 end
 
-function Ready:ConsumableOn(slot)
-	local saved = Settings().slots[slot.key]
+function Ready:ConsumableOn(slot, which)
+	local saved = self:ConsumableChoices(which)[slot.key]
 	return not (saved and saved.off)
 end
 
@@ -327,6 +373,7 @@ end
 -- Builds each slot's buff name list and the use spells to watch. Runs when settings change or
 -- item data arrives, never per tick.
 local function Rebuild()
+	ApplyRole()
 	wipe(spellSlot)
 	local wellFed = Ready:Name(WELL_FED)
 	for _, slot in ipairs(SLOTS) do
@@ -522,7 +569,7 @@ local OpenMenu -- the right-click menu, below
 
 Ready.setups[#Ready.setups + 1] = function()
 	for i, slot in ipairs(SLOTS) do
-		if slot.default then
+		if slot.tank or slot.offspec then -- Known hides a slot the active set doesn't have
 			Ready:AddCheck({
 				key = "consumable_" .. slot.key,
 				label = slot.label,
@@ -614,7 +661,7 @@ end
 
 -- Saved like the settings tab: only a change from the class default is stored.
 local function Choose(slot, id)
-	local slots = Settings().slots
+	local slots = Ready:ConsumableChoices()
 	local entry = slots[slot.key] or {}
 	entry.item = id ~= slot.default and id or nil
 	slots[slot.key] = next(entry) and entry or nil
@@ -663,6 +710,7 @@ end
 
 -- For /ft ready probe: how the game files each slot's item (to check the bag scan).
 function Ready:ProbeConsumables()
+	print("  consumables set: " .. role)
 	for _, slot in ipairs(SLOTS) do
 		local id = slot.item or slot.default
 		if id then
@@ -738,6 +786,13 @@ function Ready:OnConsumableCast(name)
 	RefreshCounts()
 end
 
+-- From Ready:Layout (out of combat): a talent swap switches to the other set.
+function Ready:CheckConsumableRole()
+	if self:SpecRole() ~= role then
+		self:RefreshConsumables()
+	end
+end
+
 function Ready:RefreshConsumables()
 	Rebuild()
 	RefreshCounts()
@@ -765,8 +820,8 @@ function Ready:ToggleConsumables()
 	FT:Print(settings.shown and "Consumables shown." or "Consumables hidden. /ft cons shows them again.")
 end
 
--- Settings > Consumables > Reset to defaults.
-function Ready:ResetConsumables()
-	wipe(Settings().slots)
+-- Settings > Consumables > Reset to defaults, for one set (the active one when which is nil).
+function Ready:ResetConsumables(which)
+	wipe(self:ConsumableChoices(which))
 	FT:ApplySettings()
 end

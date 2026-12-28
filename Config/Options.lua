@@ -37,9 +37,14 @@ local function ReadyModule()
 	return FT:GetModule("Ready")
 end
 
--- Per talent group: show the checklist and consumables automatically in a tank spec, or always.
-local TALENT_MODES = { auto = "Automatic (tank spec only)", show = "Always show", hide = "Always hide" }
-local TALENT_ORDER = { "auto", "show", "hide" }
+-- Per talent group: tank spec or off-spec automatically, or set by hand.
+local TALENT_MODES = {
+	auto = "Automatic",
+	show = "Tank spec",
+	offspec = "Off-spec",
+	hide = "Hide both boxes",
+}
+local TALENT_ORDER = { "auto", "show", "offspec", "hide" }
 
 -- Tank checklist tab: general options, then only the logged-in class's checks and choices.
 local function ReadyOptions()
@@ -72,7 +77,7 @@ local function ReadyOptions()
 		talentsPrimary = {
 			type = "select",
 			name = "Primary talents",
-			desc = "Automatic: the checklist and consumables show only in a tank spec (paladin: Holy Shield, warrior: Shield Slam; druids always count as tanks).",
+			desc = "Automatic: a tank spec (paladin: Holy Shield, warrior: Shield Slam) shows the checklist and the tank consumables; any other spec hides the checklist and switches the consumables to your off-spec items. Druids always count as tanks, so pick Off-spec for a cat set. Tank spec or Off-spec sets it by hand.",
 			order = 4.1,
 			values = TALENT_MODES,
 			sorting = TALENT_ORDER,
@@ -191,8 +196,19 @@ local function ConsumablesOptions()
 	local function settings()
 		return FT.db.profile.ready.consumables
 	end
+	-- Which set the slot options below edit: the active one until the player picks.
+	local editing
+	local function set()
+		return editing or ready:SpecRole()
+	end
+	local function choices()
+		return ready:ConsumableChoices(set())
+	end
+	local function default(slot)
+		return ready:ConsumableDefault(slot, set())
+	end
 	local function save(slot, field, value)
-		local slots = settings().slots
+		local slots = choices()
 		local entry = slots[slot.key] or {}
 		entry[field] = value
 		slots[slot.key] = next(entry) and entry or nil
@@ -267,29 +283,66 @@ local function ConsumablesOptions()
 				settings().menuUp = value == "up"
 			end,
 		},
+		offspec = {
+			type = "toggle",
+			name = "Show in my off-spec",
+			desc = "In an off-spec talent set (see Primary and Secondary talents in the Tank checklist tab) the checklist hides. With this on, the consumables box stays and shows your off-spec items.",
+			order = 4.7,
+			width = "full",
+			get = function()
+				return settings().offspec
+			end,
+			set = function(_, value)
+				settings().offspec = value
+				FT:ApplySettings()
+			end,
+		},
+		editSet = {
+			type = "select",
+			name = "Items for",
+			desc = "Each set has its own items. The box uses the one for your active talents.",
+			order = 4.8,
+			values = { tank = "Tank spec", offspec = "Off-spec" },
+			sorting = { "tank", "offspec" },
+			get = set,
+			set = function(_, value)
+				editing = value
+			end,
+		},
+		editSetNote = {
+			type = "description",
+			order = 4.9,
+			name = function()
+				return "|cff999999Active now: " .. (ready:SpecRole() == "offspec" and "off-spec" or "tank spec") .. ".|r"
+			end,
+		},
 		reset = {
 			type = "execute",
 			name = "Reset to defaults",
-			desc = "Back to the picks for your class, with every slot on.",
+			desc = "Back to the picks for your class in this set, with every slot on.",
 			order = 5,
 			confirm = true,
-			confirmText = "Reset every consumable slot to the default for your class?",
+			confirmText = "Reset every consumable slot in this set to the default for your class?",
 			func = function()
-				ready:ResetConsumables()
+				ready:ResetConsumables(set())
 			end,
 		},
 	}
 
 	for i, slot in ipairs(ready.consumableSlots) do
-		if slot.default then
+		if slot.tank or slot.offspec then
 			local base = 10 * i + 10
-			args[slot.key .. "Header"] = { type = "header", name = slot.label, order = base }
+			local function missing()
+				return default(slot) == nil -- this set has no such slot
+			end
+			args[slot.key .. "Header"] = { type = "header", name = slot.label, order = base, hidden = missing }
 			args[slot.key .. "On"] = {
 				type = "toggle",
 				name = "Show",
 				order = base + 1,
+				hidden = missing,
 				get = function()
-					return ready:ConsumableOn(slot)
+					return ready:ConsumableOn(slot, set())
 				end,
 				set = function(_, value)
 					save(slot, "off", (not value) or nil)
@@ -299,11 +352,12 @@ local function ConsumablesOptions()
 				type = "select",
 				name = "Item",
 				order = base + 2,
+				hidden = missing,
 				values = function()
 					local values = {}
 					for _, id in ipairs(slot.choices) do
 						local name = ready:ItemName(id) or ("Item " .. id)
-						values[id] = id == slot.default and (name .. " |cff999999(default)|r") or name
+						values[id] = id == default(slot) and (name .. " |cff999999(default)|r") or name
 					end
 					values.other = "|cff999999Other (type it below)|r"
 					return values
@@ -317,10 +371,10 @@ local function ConsumablesOptions()
 					return order
 				end,
 				get = function()
-					local saved = settings().slots[slot.key]
+					local saved = choices()[slot.key]
 					local item = saved and saved.item
 					if item == nil then
-						return slot.default
+						return default(slot)
 					end
 					return inChoices(slot, item) and item or "other"
 				end,
@@ -328,7 +382,7 @@ local function ConsumablesOptions()
 					if value == "other" then
 						return -- the box below sets it
 					end
-					save(slot, "item", value ~= slot.default and value or nil)
+					save(slot, "item", value ~= default(slot) and value or nil)
 				end,
 			}
 			args[slot.key .. "Other"] = {
@@ -336,8 +390,9 @@ local function ConsumablesOptions()
 				name = "Other item (name or ID)",
 				desc = "Any item: type its exact name, or its item ID. Leave empty to use the list.",
 				order = base + 3,
+				hidden = missing,
 				get = function()
-					local saved = settings().slots[slot.key]
+					local saved = choices()[slot.key]
 					local item = saved and saved.item
 					if item == nil or inChoices(slot, item) then
 						return ""
@@ -354,6 +409,9 @@ local function ConsumablesOptions()
 				order = base + 4,
 				name = "|cffff4444Item not found, so the default is used. Check the name, or use the item ID.|r",
 				hidden = function()
+					if set() ~= ready:ConsumableRole() then
+						return true -- only the active set's items are looked up
+					end
 					local _, notFound = ready:ConsumableItem(slot)
 					return not notFound
 				end,
@@ -716,6 +774,68 @@ local function BuildOptions()
 							return "|cff999999More textures and fonts appear here when another addon provides LibSharedMedia (e.g. a UI pack).|r"
 						end,
 						order = 34,
+					},
+
+					tableHeader = { type = "header", name = "Threat table", order = 40 },
+					tableIntro = {
+						type = "description",
+						order = 41,
+						name = "|cff999999A small window with your target's threat: you, the other tanks, and anyone above the tank's threat. In combat the game hides exact numbers, so only players already above the tank are listed. Same as /ft table.|r",
+					},
+					tableShown = {
+						type = "toggle",
+						name = "Show the threat table",
+						order = 42,
+						get = function()
+							return FT.db.profile.threat.table.shown
+						end,
+						set = function(_, value)
+							FT.db.profile.threat.table.shown = value
+							FT:ApplySettings()
+						end,
+					},
+					tableLocked = {
+						type = "toggle",
+						name = "Lock its position",
+						order = 43,
+						get = function()
+							return FT.db.profile.threat.table.locked
+						end,
+						set = function(_, value)
+							FT.db.profile.threat.table.locked = value
+							FT:ApplySettings()
+						end,
+					},
+					tableMaxOthers = {
+						type = "range",
+						name = "Rows for non-tanks",
+						desc = "Tanks always show. This caps the rows for other players, so a bad pull in a 40-player raid can't fill the screen.",
+						order = 44,
+						min = 1,
+						max = 10,
+						step = 1,
+						get = function()
+							return FT.db.profile.threat.table.maxOthers
+						end,
+						set = function(_, value)
+							FT.db.profile.threat.table.maxOthers = value
+							FT:ApplySettings()
+						end,
+					},
+					tableWidth = {
+						type = "range",
+						name = "Width",
+						order = 45,
+						min = 140,
+						max = 400,
+						step = 1,
+						get = function()
+							return FT.db.profile.threat.table.width
+						end,
+						set = function(_, value)
+							FT.db.profile.threat.table.width = value
+							FT:ApplySettings()
+						end,
 					},
 				},
 			},

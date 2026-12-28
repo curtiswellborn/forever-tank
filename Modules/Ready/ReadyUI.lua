@@ -359,6 +359,9 @@ function Ready:Layout()
 		return
 	end
 	layoutPending = false
+	if self.CheckConsumableRole then
+		self:CheckConsumableRole() -- a talent swap may switch the consumables to the other set
+	end
 	for _, bar in ipairs(BARS) do -- the checklist first: the consumables box may sit under it
 		LayoutBar(self, bar)
 	end
@@ -372,8 +375,14 @@ end
 
 local function WantShown(bar)
 	local settings = db()
-	if not Settings(bar).shown or not bar.shown[1] or not Ready:TalentsAllow() then
+	if not Settings(bar).shown or not bar.shown[1] then
 		return false
+	end
+	if not Ready:TalentsAllow() then
+		-- In an off-spec the checklist hides, but the consumables box can stay with its own items.
+		if bar ~= CONSUMABLES or Ready:SpecRole() ~= "offspec" or not Settings(bar).offspec then
+			return false
+		end
 	end
 	if settings.showWhen == "inGroup" then
 		return IsInGroup()

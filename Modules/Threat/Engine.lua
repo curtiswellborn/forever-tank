@@ -670,6 +670,10 @@ function Threat:ApplySettings()
 	if bars and bars:IsEnabled() then
 		bars:ApplySettings()
 	end
+	local tbl = self:GetModule("Table", true)
+	if tbl and tbl:IsEnabled() then
+		tbl:ApplySettings()
+	end
 end
 
 ---------------------------------------------------------------------------
