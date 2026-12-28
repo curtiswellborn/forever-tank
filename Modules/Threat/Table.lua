@@ -140,7 +140,7 @@ local function CreateWindow()
 	window:SetWidth(200)
 
 	chrome = Style:SkinWindow(window, {
-		title = "Threat",
+		title = "Target threat",
 		canMove = function()
 			return not db().locked
 		end,
@@ -155,19 +155,9 @@ local function CreateWindow()
 	-- The mob's name may be secret, so it gets its own font string (no string joins).
 	mobText = chrome.title:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	mobText:SetPoint("LEFT", chrome.title.text, "RIGHT", 6, 0)
-	mobText:SetPoint("RIGHT", -20, 0)
+	mobText:SetPoint("RIGHT", -6, 0)
 	mobText:SetJustifyH("LEFT")
 	mobText:SetWordWrap(false)
-
-	local close = CreateFrame("Button", nil, chrome.title)
-	close:SetSize(TITLE_H, TITLE_H)
-	close:SetPoint("RIGHT")
-	close.text = close:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	close.text:SetPoint("CENTER")
-	close.text:SetText("x")
-	close:SetScript("OnClick", function()
-		Table:Toggle(false)
-	end)
 
 	message = window:CreateFontString(nil, "OVERLAY")
 	message:SetJustifyH("LEFT")

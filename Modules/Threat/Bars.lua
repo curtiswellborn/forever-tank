@@ -174,7 +174,7 @@ local function CreateAnchor()
 	end)
 
 	chrome = Style:SkinWindow(anchor, {
-		title = "Threat",
+		title = "Mob threat",
 		canMove = function()
 			return not InCombatLockdown() and not db.locked
 		end,
