@@ -333,6 +333,9 @@ function Bars:ApplyLooks()
 		SetFontSafe(v.noclick, font, db.fontSize)
 		v.noclick:SetText("|cff888888x|r")
 	end
+	-- Same font and grey as the message in the Target threat window.
+	SetFontSafe(empty, font, db.fontSize)
+	empty:SetTextColor(0.6, 0.6, 0.6)
 end
 
 function Bars:ApplyVisibility()
