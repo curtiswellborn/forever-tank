@@ -94,9 +94,23 @@ end
 -- Window
 ---------------------------------------------------------------------------
 
+-- The corner that stays put while rows come and go: the top, or the bottom when growing up.
+local function FixedCorner()
+	return db().growUp and "BOTTOMLEFT" or "TOPLEFT"
+end
+
+-- Pins the window by its fixed corner where it is now, and saves that. The game anchors a dragged
+-- window by whatever point is nearest, so its height would otherwise change in both directions.
 local function SavePosition()
-	local point, _, relativePoint, x, y = window:GetPoint()
-	db().position = { point, relativePoint, x, y }
+	local corner = FixedCorner()
+	local x = window:GetLeft()
+	local y = db().growUp and window:GetBottom() or window:GetTop()
+	if not x or not y then
+		return
+	end
+	window:ClearAllPoints()
+	window:SetPoint(corner, UIParent, "BOTTOMLEFT", x, y)
+	db().position = { corner, "BOTTOMLEFT", x, y }
 end
 
 local function CreateRow(i)
@@ -148,6 +162,7 @@ local function CreateWindow()
 	window:SetClampedToScreen(true)
 	window:SetFrameStrata("MEDIUM")
 	window:SetWidth(200)
+	window:Hide() -- frames start shown, and then the first Show wouldn't run OnShow (the ticker)
 
 	chrome = Style:SkinWindow(window, {
 		title = "Target threat",
@@ -360,13 +375,16 @@ function Table:ApplySettings()
 	if p then
 		window:SetPoint(p[1], UIParent, p[2], p[3], p[4])
 	else
-		window:SetPoint("CENTER", UIParent, "CENTER", -260, 80)
+		window:SetPoint(FixedCorner(), UIParent, "CENTER", -360, 100)
 	end
 	window:SetWidth(settings.width or 200)
 	StyleRows()
 	Style:SetLocked(chrome, settings.locked)
 	window:SetShown(settings.shown and self:IsEnabled())
 	self:Update()
+	if p and p[1] ~= FixedCorner() then
+		SavePosition() -- the direction changed, or the position is from an older version
+	end
 end
 
 function Table:Toggle(on)

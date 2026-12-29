@@ -62,7 +62,7 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 - Optional aggro alert (flash and sound when a group member takes a mob), off by default.
 
 ### Threat table
-- Child module `Threat.Table` (`Modules/Threat/Table.lua`), window `ForeverTankThreatTable`, `/ft table`, settings in `threat.table` (shown, locked, position, width, `maxOthers` default 5). A plain frame, so it can change in combat; its 0.5 s ticker runs only while it's shown, plus `PLAYER_TARGET_CHANGED`. The roster is rebuilt lazily after `GROUP_ROSTER_UPDATE`.
+- Child module `Threat.Table` (`Modules/Threat/Table.lua`), window `ForeverTankThreatTable`, `/ft table`, settings in `threat.table` (shown, locked, position, width, `growUp`, `maxOthers` default 5). It grows down by default (top edge fixed) or up (bottom edge fixed): `SavePosition` always pins it by that corner, since the game anchors a dragged frame by its nearest point. A plain frame, so it can change in combat; its 0.5 s ticker runs only while it's shown, plus `PLAYER_TARGET_CHANGED`. The roster is rebuilt lazily after `GROUP_ROSTER_UPDATE`.
 - Shows the target's threat for the player, group tanks (Tank role or Main Tank, `Threat.IsTank`) and anyone above the tank, not the whole group. Order: whoever has aggro (green if a tank, red if not), tanks (blue), then players with `UnitThreatSituation` status 1 (red). Bars and % come from `UnitDetailedThreatSituation` through widgets only, since they're secret in combat.
 - When every value is plain (out of combat, other clients) the rest of the group is ranked by threat and the top `maxOthers` show; in combat only status 1 players can be told apart, and "Nobody above the tank." shows when there are none.
 

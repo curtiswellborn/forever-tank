@@ -917,6 +917,20 @@ local function BuildOptions()
 							FT:ApplySettings()
 						end,
 					},
+					tableGrowUp = {
+						type = "select",
+						name = "Grow direction",
+						desc = "Which way the window gets taller when rows are added. Down keeps the top edge in place, up keeps the bottom edge in place.",
+						order = 46,
+						values = { down = "Down", up = "Up" },
+						get = function()
+							return FT.db.profile.threat.table.growUp and "up" or "down"
+						end,
+						set = function(_, value)
+							FT.db.profile.threat.table.growUp = value == "up"
+							FT:ApplySettings()
+						end,
+					},
 				},
 			},
 

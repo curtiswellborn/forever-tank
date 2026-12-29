@@ -50,6 +50,7 @@ FT.defaults = {
 				locked = false,
 				position = nil,
 				width = 200,
+				growUp = false, -- which edge stays put: the top (false) or the bottom
 				maxOthers = 5, -- rows for players who aren't tanks
 			},
 		},
