@@ -20,10 +20,13 @@
 --                       or nil for warning-only checks
 --   Icon(check)         texture
 --   bar                 "checklist" (default) or "consumables": which box shows the icon
+--   stateText           own tooltip texts per state (table), instead of the usual ones
+--   Notes(check)        extra tooltip lines (list of strings), built on hover
 --   clickText           tooltip line for the click (string or function(check))
 --   OnRightClick(check, button)  out of combat: open a menu (Ready:ShowMenu) to change it
 --   rightClickText      tooltip line for the right-click
 -- More states for consumables: none (missing and none in your bags), cooldown (potion).
+-- For the enchant icon: unenchanted (red, no bounce).
 -- info.count: number in your bags; info.item: item ID, named in the tooltip.
 
 local _, ns = ...
@@ -501,6 +504,9 @@ function Ready:SPELLS_CHANGED()
 end
 
 function Ready:PLAYER_EQUIPMENT_CHANGED()
+	if self.EnchantsChanged then
+		self:EnchantsChanged()
+	end
 	self:Update()
 end
 
@@ -570,6 +576,9 @@ function Ready:Probe()
 	if self.ProbeConsumables then
 		self:ProbeConsumables()
 	end
+	if self.ProbeEnchants then
+		self:ProbeEnchants()
+	end
 end
 
 function Ready:SlashCommand(arg)
@@ -611,6 +620,9 @@ function Ready:ApplySettings()
 	self:ScanAuras()
 	if self.RefreshConsumables then
 		self:RefreshConsumables()
+	end
+	if self.EnchantsChanged then
+		self:EnchantsChanged()
 	end
 	self:QueueLayout()
 end

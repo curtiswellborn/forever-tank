@@ -1,7 +1,7 @@
 -- ForeverTank - Tank checklist: consumables
 -- Copyright (C) 2026 curtiswellborn. Licensed under the GNU GPL v3 or later; see LICENSE.
 --
--- Food, flask, two elixirs (three for paladins), a potion and a weapon oil or stone, shown in their own box
+-- Food, flask, three elixirs, a potion and a weapon oil or stone, shown in their own box
 -- ("Consumables"). Each slot uses the player's chosen item, or a default for the class when
 -- none is chosen, so resetting the settings always brings the defaults back.
 --
@@ -43,7 +43,7 @@ local POTION_COOLDOWN = 120
 local WEAPON_DURATION = 1800 -- oils and stones last 30 minutes
 local QUESTION_MARK = 134400
 
-local ELIXIRS = { 250329, 13445, 8951, 250335, 250334, 13454, 21546, 13452, 9206, 250351, 12451, 12460, 20004 }
+local ELIXIRS = { 250329, 13445, 8951, 250335, 250334, 13454, 21546, 13452, 9206, 250351, 12451, 12460, 12820, 9088, 250341, 20004 }
 -- A slot's default for the logged-in class; nil means the class has no such slot in that set.
 local function ByClass(picks)
 	return picks[CLASS]
@@ -57,22 +57,23 @@ local SLOTS = {
 		label = "Food",
 		kind = "food",
 		-- Chimaerok Chops, Savory Turtle Stew, Clam Linguine (Stamina); Smoked Desert Dumplings,
-		-- Steaming Stag Steak, Bear Bruscitti (Strength); Lobster Stew, Baked Salmon (spell damage)
-		choices = { 21023, 250068, 250081, 20452, 250071, 250070, 13933, 13935 },
+		-- Steaming Stag Steak, Bear Bruscitti (Strength); Swiftstrike Steak, Flank au Poivre
+		-- (Agility); Lobster Stew, Baked Salmon (spell damage)
+		choices = { 21023, 250068, 250081, 20452, 250071, 250070, 250072, 250069, 13933, 13935 },
 		-- Paladin threat comes from spell power: Lobster Stew. Off-spec: spell damage for Ret,
-		-- Strength for Fury and cat.
+		-- Strength for Fury, Agility for cat.
 		tank = ByClass({ PALADIN = 13933, WARRIOR = 250081, DRUID = 250081 }),
-		offspec = ByClass({ PALADIN = 13933, WARRIOR = 20452, DRUID = 250070 }),
+		offspec = ByClass({ PALADIN = 13933, WARRIOR = 20452, DRUID = 250072 }),
 	},
 	{
 		key = "flask",
 		label = "Flask",
 		kind = "flask",
-		-- Titans, Supreme Power, Distilled Wisdom, Chromatic Resistance, Natural Precision,
-		-- Petrification
-		choices = { 13510, 13512, 13511, 13513, 274275, 13506 },
+		-- Titans, Supreme Power, Distilled Wisdom, Chromatic Resistance, Natural Aggression,
+		-- Natural Precision, Natural Accuracy, Natural Swiftness, Petrification
+		choices = { 13510, 13512, 13511, 13513, 274274, 274275, 274273, 274276, 13506 },
 		tank = 13510,
-		offspec = ByClass({ PALADIN = 13512, WARRIOR = 13510, DRUID = 13510 }),
+		offspec = ByClass({ PALADIN = 13512, WARRIOR = 274274, DRUID = 274274 }),
 		duration = 7200,
 	},
 	{
@@ -101,9 +102,10 @@ local SLOTS = {
 		label = "Third elixir",
 		kind = "elixir",
 		choices = ELIXIRS,
-		-- Tank: paladins only, since Elixir of Holy Power stacks with Greater Arcane Elixir.
+		-- Tank: Elixir of Holy Power for paladins (it stacks with Greater Arcane Elixir), Juju
+		-- Power (Strength) for warriors and druids.
 		-- Off-spec: Holy Power for Ret, Juju Might for the others.
-		tank = ByClass({ PALADIN = 21546 }),
+		tank = ByClass({ PALADIN = 21546, WARRIOR = 12451, DRUID = 12451 }),
 		offspec = ByClass({ PALADIN = 21546, WARRIOR = 12460, DRUID = 12460 }),
 		duration = 3600,
 	},
@@ -127,9 +129,9 @@ local SLOTS = {
 		-- Sharpening Stone, Dense Sharpening Stone, Dense Weightstone (weaker ones from FAMILIES)
 		choices = { 3829, 3824, 20749, 20750, 20748, 18262, 12404, 12643 },
 		-- Stones also raise feral damage on Forever, so druids take a Dense Weightstone.
-		-- Off-spec: Shadow Oil for Ret, Dense Sharpening Stone for Fury.
+		-- Off-spec: Shadow Oil for Ret, Elemental Sharpening Stone for Fury.
 		tank = ByClass({ PALADIN = 3829, WARRIOR = 18262, DRUID = 12643 }),
-		offspec = ByClass({ PALADIN = 3824, WARRIOR = 12404, DRUID = 12643 }),
+		offspec = ByClass({ PALADIN = 3824, WARRIOR = 18262, DRUID = 12643 }),
 	},
 }
 Ready.consumableSlots = SLOTS
@@ -143,15 +145,29 @@ end
 -- Weaker versions of the same consumable, best first (Forever item IDs). A weaker one counts,
 -- with an orange mark, and the icon uses it when the better one isn't in your bags.
 local FAMILIES = {
-	{ 13445, 8951, 3389 }, -- Elixir of Greater Defense, Elixir of Defense, Elixir of Lesser Defense
-	{ 250335, 250334, 3825 }, -- Elixir of Greater Fortitude, Elixir of Fortitude, Elixir of Lesser Fortitude
-	{ 13454, 9155 }, -- Greater Arcane Elixir, Arcane Elixir
-	{ 250351, 9206, 13453 }, -- Elixir of the Grizzly, Elixir of Greater Strength, Elixir of Brute Force
-	{ 13452, 9187 }, -- Elixir of the Mongoose, Elixir of Greater Agility
-	{ 21023, 250068, 250081, 16971 }, -- Stamina food: Chimaerok Chops, then the +Stamina stews
-	{ 13933, 13935, 13931 }, -- Spell damage food: Lobster Stew, Baked Salmon, Nightfin Soup
-	{ 13446, 3928, 1710, 929 }, -- Major, Superior, Greater Healing Potion, Healing Potion
-	{ 13444, 13443, 6149 }, -- Major, Superior, Greater Mana Potion
+	{ 13445, 8951, 3389, 5997 }, -- Elixir of Greater Defense, Defense, Lesser Defense, Minor Defense
+	{ 250335, 250334, 3825, 2458 }, -- Elixir of Greater Fortitude, Fortitude, Lesser and Minor Fortitude
+	{ 13454, 9155, 250342, 247754 }, -- Greater Arcane Elixir, Arcane Elixir, Lesser and Minor Arcane Elixir
+	-- Strength: Juju Power (overrides the elixirs), Elixir of the Grizzly, Greater Strength, Brute
+	-- Force, Ferocity, Strength, Ogre Strength, Minor Strength
+	{ 12451, 250351, 9206, 13453, 250350, 250349, 3391, 2454 },
+	-- Elixir of the Mongoose, Greater Agility, Agility, Lesser Agility, Minor Agility
+	{ 13452, 9187, 8949, 3390, 2457 },
+	{ 12460, 12820, 246948 }, -- Attack power: Juju Might, Winterfall Firewater, Distilled Firewater
+	{ 250341, 20007, 250340, 250339 }, -- Greater Mageblood, Mageblood, Lesser, Minor Mageblood Elixir
+	{ 20004, 3826, 3388, 3382 }, -- Major Troll's Blood, Troll's Blood, Lesser, Minor Troll's Blood Elixir
+	-- Food, by the level it needs (45 first)
+	{ 21023, 250068, 250081, 16971, 16766, 17222 }, -- Stamina: Chimaerok Chops, then the stews
+	{ 13933, 13935, 6887, 13931, 274971, 21217, 21072, 5095 }, -- Spell damage: Lobster Stew, Baked Salmon, ...
+	-- Strength: Smoked Desert Dumplings, Steaming Stag Steak, Bear Bruscitti, Savory Stag Sliders, ...
+	{ 20452, 250071, 250070, 250065, 250074, 274976, 2685, 5480, 724, 3726, 3220, 2687, 2888, 2681, 6890 },
+	-- Agility: Swiftstrike Steak, Flank au Poivre, Tender Wolf Steak (two IDs), Jungle Stew, ...
+	{ 250072, 250069, 18045, 287973, 12212, 13851, 20074, 3728, 3664, 3727, 12209, 1017, 2684, 3662, 2680 },
+	-- Major, Superior, Greater Healing Potion, Healing Potion, Lesser, Minor (most have two IDs)
+	{ 13446, 223913, 3928, 1710, 223914, 287977, 929, 858, 287967, 118, 287966 },
+	-- Major, Superior, Greater Mana Potion, Mana Potion, Lesser, Minor (two IDs each)
+	{ 13444, 13443, 6149, 3827, 3385, 287969, 2455, 287968 },
+	{ 5634, 287976 }, -- Free Action Potion (two IDs)
 	{ 13455, 4623 }, -- Greater and Lesser Stoneshield Potion
 	{ 250937, 250936, 250935, 250934, 250933, 250932 }, -- Major to Minor Spellblasting Potion
 	{ 250943, 250942, 250941, 250940, 250939, 250938 }, -- Major to Minor Frenzy Potion
@@ -755,6 +771,9 @@ local function QueueReload()
 end
 
 function Ready:ConsumableItemLoaded()
+	if self.EnchantItemLoaded then
+		self:EnchantItemLoaded()
+	end
 	QueueReload()
 end
 
@@ -769,6 +788,9 @@ end
 function Ready:UNIT_INVENTORY_CHANGED(_, unit)
 	if unit == "player" then
 		ReadWeapon()
+		if self.EnchantsChanged then
+			self:EnchantsChanged() -- enchanting an item you wear may only fire this event
+		end
 	end
 end
 

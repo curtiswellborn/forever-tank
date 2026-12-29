@@ -21,7 +21,8 @@ local Table = Threat:NewModule("Table", "AceEvent-3.0")
 
 local Style, Media = FT.Style, FT.Media
 local TITLE_H, FOOTER_H = Style.TITLE_H, Style.FOOTER_H
-local INSET, ROW_H, ROW_GAP = 4, 14, 1
+local INSET, MIN_ROW_H, ROW_GAP = 4, 14, 1
+local rowHeight = MIN_ROW_H -- grows with the font size, set by StyleRows
 local MAX_ROWS = 16
 local UPDATE_INTERVAL = 0.5
 
@@ -100,16 +101,12 @@ end
 
 local function CreateRow(i)
 	local row = CreateFrame("StatusBar", nil, window)
-	row:SetHeight(ROW_H)
-	row:SetPoint("TOPLEFT", INSET, -(TITLE_H + INSET + (i - 1) * (ROW_H + ROW_GAP)))
-	row:SetPoint("RIGHT", -INSET, 0)
 	row:SetMinMaxValues(0, 100)
 	row.bg = row:CreateTexture(nil, "BACKGROUND")
 	row.bg:SetAllPoints()
 	row.bg:SetColorTexture(0.12, 0.12, 0.14, 0.9)
 	row.name = row:CreateFontString(nil, "OVERLAY")
 	row.name:SetPoint("LEFT", 3, 0)
-	row.name:SetPoint("RIGHT", -44, 0)
 	row.name:SetJustifyH("LEFT")
 	row.name:SetWordWrap(false)
 	row.right = row:CreateFontString(nil, "OVERLAY")
@@ -119,17 +116,30 @@ local function CreateRow(i)
 	return row
 end
 
+local function SetFontSafe(fs, font, size)
+	if not fs:SetFont(font, size, "OUTLINE") then
+		fs:SetFontObject(GameFontHighlightSmall)
+	end
+end
+
+-- The threat bars' texture, font and font size (Appearance settings), so the windows match.
 local function StyleRows()
 	local settings = FT.db.profile.threat
 	local texture = Media:Fetch("statusbar", settings.texture)
 	local font = Media:Fetch("font", settings.font)
-	local size = math.max(8, (settings.fontSize or 11) - 1)
-	for _, row in ipairs(rows) do
+	local size = settings.fontSize or 11
+	rowHeight = math.max(MIN_ROW_H, size + 3)
+	for i, row in ipairs(rows) do
+		row:SetHeight(rowHeight)
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", INSET, -(TITLE_H + INSET + (i - 1) * (rowHeight + ROW_GAP)))
+		row:SetPoint("RIGHT", -INSET, 0)
+		row.name:SetPoint("RIGHT", -size * 4, 0) -- room for "100%" or "aggro"
 		row:SetStatusBarTexture(texture)
-		row.name:SetFont(font, size, "")
-		row.right:SetFont(font, size, "")
+		SetFontSafe(row.name, font, size)
+		SetFontSafe(row.right, font, size)
 	end
-	message:SetFont(font, size, "")
+	SetFontSafe(message, font, size)
 end
 
 local function CreateWindow()
@@ -254,13 +264,13 @@ local function Layout(count, text)
 	for i = count + 1, MAX_ROWS do
 		rows[i]:Hide()
 	end
-	local height = TITLE_H + FOOTER_H + INSET * 2 + count * (ROW_H + ROW_GAP)
+	local height = TITLE_H + FOOTER_H + INSET * 2 + count * (rowHeight + ROW_GAP)
 	if text then
 		message:ClearAllPoints()
-		message:SetPoint("TOPLEFT", INSET + 3, -(TITLE_H + INSET + count * (ROW_H + ROW_GAP) + 1))
+		message:SetPoint("TOPLEFT", INSET + 3, -(TITLE_H + INSET + count * (rowHeight + ROW_GAP) + 1))
 		message:SetText(text)
 		message:Show()
-		height = height + ROW_H
+		height = height + rowHeight
 	else
 		message:Hide()
 	end

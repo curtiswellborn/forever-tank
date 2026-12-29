@@ -24,6 +24,7 @@ local BORDER = {
 	missing = { 0.9, 0.15, 0.15 },
 	bad = { 0.9, 0.15, 0.15 },
 	none = { 0.9, 0.15, 0.15 },
+	unenchanted = { 0.9, 0.15, 0.15 },
 }
 local STATE_TEXT = {
 	ok = "|cff33dd33Up|r",
@@ -57,7 +58,7 @@ local BARS = {
 		frame = "ForeverTankConsumablesFrame",
 		button = "ForeverTankConsumable",
 		title = "Consumables",
-		max = 7,
+		max = 8, -- seven consumables and the enchant icon (which has nothing to click)
 		binding = "Consumables icon %d",
 	},
 }
@@ -116,11 +117,16 @@ local function ShowTooltip(button)
 	GameTooltip:SetOwner(button, "ANCHOR_TOP")
 	GameTooltip:AddLine(check.Title and check:Title() or check.label)
 	local state, info = button.state, button.info
-	local text = STATE_TEXT[state] or ""
+	local text = (check.stateText and check.stateText[state]) or STATE_TEXT[state] or ""
 	if state == "covered" then
 		text = format(text, info and info.caster or "someone else")
 	end
 	GameTooltip:AddLine(text)
+	if check.Notes then
+		for _, line in ipairs(check:Notes()) do
+			GameTooltip:AddLine(line, 1, 1, 1, true)
+		end
+	end
 	if info and info.count then
 		GameTooltip:AddLine(format("In your bags: %d", info.count), 0.8, 0.8, 0.8)
 	end

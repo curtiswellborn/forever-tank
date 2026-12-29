@@ -33,6 +33,7 @@ Modules\Ready\Classes\Warrior.lua
 Modules\Ready\Classes\Paladin.lua
 Modules\Ready\Classes\Druid.lua
 Modules\Ready\Consumables.lua
+Modules\Ready\Enchants.lua
 Modules\Ready\ReadyUI.lua
 
 Config\Options.lua

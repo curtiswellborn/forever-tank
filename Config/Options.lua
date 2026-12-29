@@ -418,6 +418,76 @@ local function ConsumablesOptions()
 			}
 		end
 	end
+
+	local function enchants()
+		return FT.db.profile.ready.enchants
+	end
+	args.enchantsHeader = { type = "header", name = "Enchants", order = 200 }
+	args.enchantsShown = {
+		type = "toggle",
+		name = "Show the enchant icon",
+		desc = "The last icon in the box. It turns red when something you wear has no enchant; its tooltip names the slots and a recommended enchant for each. Any enchant counts. Gear is checked out of combat only.",
+		order = 201,
+		width = "full",
+		get = function()
+			return enchants().shown
+		end,
+		set = function(_, value)
+			enchants().shown = value
+			FT:ApplySettings()
+		end,
+	}
+	args.enchantsTooltip = {
+		type = "toggle",
+		name = "Recommended enchant on gear tooltips",
+		desc = "Adds one line to the tooltip of items you're wearing, with the class guides' pick for that slot. It's advice only: nothing is marked as wrong.",
+		order = 201.3,
+		width = "full",
+		get = function()
+			return enchants().tooltip
+		end,
+		set = function(_, value)
+			enchants().tooltip = value
+		end,
+	}
+	args.enchantsStyle = {
+		type = "select",
+		name = "Recommend for tanking",
+		desc = "Which enchants to recommend in a tank spec. The off-spec has one set of its own.",
+		order = 201.6,
+		values = { defensive = "Defensive", offensive = "Offensive (threat)" },
+		sorting = { "defensive", "offensive" },
+		get = function()
+			return enchants().style
+		end,
+		set = function(_, value)
+			enchants().style = value
+			FT:ApplySettings()
+		end,
+	}
+	args.enchantsSlots = {
+		type = "multiselect",
+		name = "Slots to check",
+		desc = "Untick a slot to ignore it: the icon skips it and its tooltip gets no recommendation. Shoulders are skipped for Ret, which has no pick there.",
+		order = 202,
+		disabled = function()
+			return not enchants().shown and not enchants().tooltip
+		end,
+		values = function()
+			local values = {}
+			for i, slot in ipairs(ready.enchantSlots) do
+				values[i] = slot.label
+			end
+			return values
+		end,
+		get = function(_, i)
+			return not enchants().ignore[ready.enchantSlots[i].key]
+		end,
+		set = function(_, i, value)
+			enchants().ignore[ready.enchantSlots[i].key] = not value
+			FT:ApplySettings()
+		end,
+	}
 	return args
 end
 
@@ -627,7 +697,7 @@ local function BuildOptions()
 				order = 1,
 				args = {
 					features = { type = "header", name = "Features", order = 1 },
-					threat = FeatureToggle("threat", "Threat bars", "Show a bar per mob in combat with you or your group.", 2),
+					threat = FeatureToggle("threat", "Threat windows", "Mob threat: a bar per mob in combat with you or your group. Target threat: who is on your target's threat list.", 2),
 					pull = FeatureToggle("pull", "Pull timer", "Pull countdown panel and /ft pull.", 3),
 					autoMark = FeatureToggle("autoMark", "Auto-marker", "Mark your target in combat. Forever doesn't let addons place markers, so it does nothing there.", 4),
 					plan = FeatureToggle("plan", "Raid plan", "Tank assignments and a note shared with your group.", 4.5),
@@ -666,7 +736,7 @@ local function BuildOptions()
 					lock = {
 						type = "execute",
 						name = "Lock / unlock frames",
-						desc = "Unlock to drag the threat bars, pull panel, raid plan window and tank checklist. Same as /ft lock.",
+						desc = "Unlock to drag the threat windows, pull panel, raid plan window and tank checklist. Same as /ft lock.",
 						order = 11,
 						func = function()
 							FT:SlashCommand("lock")
@@ -677,7 +747,7 @@ local function BuildOptions()
 
 			threat = {
 				type = "group",
-				name = "Threat bars",
+				name = "Threat",
 				order = 2,
 				get = threatGet,
 				set = threatSet,
@@ -685,7 +755,12 @@ local function BuildOptions()
 					return not FT.db.profile.threat.enabled
 				end,
 				args = {
-					behavior = { type = "header", name = "Behavior", order = 1 },
+					behavior = { type = "header", name = "Mob threat window: behavior", order = 1 },
+					mobIntro = {
+						type = "description",
+						order = 1.5,
+						name = "|cff999999One bar per mob fighting you or your group.|r",
+					},
 					combatMode = {
 						type = "select",
 						name = "In-combat behavior",
@@ -719,7 +794,7 @@ local function BuildOptions()
 						width = "full",
 					},
 
-					layout = { type = "header", name = "Layout", order = 10 },
+					layout = { type = "header", name = "Mob threat window: layout", order = 10 },
 					locked = { type = "toggle", name = "Lock position", order = 11 },
 					maxBars = { type = "range", name = "Max bars", order = 12, min = 1, max = 20, step = 1 },
 					barWidth = { type = "range", name = "Bar width", order = 13, min = 80, max = 500, step = 1 },
@@ -747,11 +822,16 @@ local function BuildOptions()
 						order = 20,
 					},
 
-					looks = { type = "header", name = "Appearance", order = 30 },
+					looks = { type = "header", name = "Both windows: appearance", order = 0.1 },
+					looksIntro = {
+						type = "description",
+						order = 0.2,
+						name = "|cff999999Used by the Mob threat and Target threat windows.|r",
+					},
 					texture = {
 						type = "select",
 						name = "Bar texture",
-						order = 31,
+						order = 0.3,
 						values = function()
 							return FT.Media:List("statusbar")
 						end,
@@ -759,12 +839,12 @@ local function BuildOptions()
 					font = {
 						type = "select",
 						name = "Font",
-						order = 32,
+						order = 0.4,
 						values = function()
 							return FT.Media:List("font")
 						end,
 					},
-					fontSize = { type = "range", name = "Font size", order = 33, min = 6, max = 24, step = 1 },
+					fontSize = { type = "range", name = "Font size", order = 0.5, min = 6, max = 24, step = 1 },
 					lsmNote = {
 						type = "description",
 						name = function()
@@ -773,18 +853,18 @@ local function BuildOptions()
 							end
 							return "|cff999999More textures and fonts appear here when another addon provides LibSharedMedia (e.g. a UI pack).|r"
 						end,
-						order = 34,
+						order = 0.6,
 					},
 
-					tableHeader = { type = "header", name = "Threat table", order = 40 },
+					tableHeader = { type = "header", name = "Target threat window", order = 40 },
 					tableIntro = {
 						type = "description",
 						order = 41,
-						name = "|cff999999A small window with your target's threat: you, the other tanks, and anyone above the tank's threat. In combat the game hides exact numbers, so only players already above the tank are listed. Same as /ft table.|r",
+						name = "|cff999999Your target's threat list: you, the other tanks, and anyone above the tank's threat. In combat the game hides exact numbers, so only players already above the tank are listed. Same as /ft table.|r",
 					},
 					tableShown = {
 						type = "toggle",
-						name = "Show the threat table",
+						name = "Show this window",
 						order = 42,
 						get = function()
 							return FT.db.profile.threat.table.shown
@@ -796,7 +876,7 @@ local function BuildOptions()
 					},
 					tableLocked = {
 						type = "toggle",
-						name = "Lock its position",
+						name = "Lock position",
 						order = 43,
 						get = function()
 							return FT.db.profile.threat.table.locked
@@ -824,7 +904,7 @@ local function BuildOptions()
 					},
 					tableWidth = {
 						type = "range",
-						name = "Width",
+						name = "Window width",
 						order = 45,
 						min = 140,
 						max = 400,

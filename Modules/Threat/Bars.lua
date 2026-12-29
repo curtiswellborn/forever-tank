@@ -443,7 +443,7 @@ end
 
 function Bars:ToggleLock()
 	if InCombatLockdown() then
-		FT:Print("The threat window can't be locked or unlocked in combat.")
+		FT:Print("The Mob threat window can't be locked or unlocked in combat.")
 		return
 	end
 	db.locked = not db.locked
@@ -456,7 +456,7 @@ end
 -- Explains why a just-locked window vanished.
 function Bars:NoteHidden()
 	if db.locked and db.hideOutOfCombat and not InCombatLockdown() then
-		FT:Print("Threat window locked. It's hidden until combat (Threat bars > \"Hide when not in combat\").")
+		FT:Print("Mob threat window locked. It's hidden until combat (/ft config > Threat > \"Hide when not in combat\").")
 	end
 end
 

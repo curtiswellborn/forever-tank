@@ -102,11 +102,11 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 - Slots:
   - food: any Well Fed buff counts;
   - flask: only the chosen one counts as up. Another flask from the list (flasks don't stack) shows its timer with the orange mark and a tooltip naming it, and the click drinks yours to replace it;
-  - two elixirs (a third for paladins, since Elixir of Holy Power stacks with Greater Arcane Elixir): only the chosen one counts;
+  - three elixirs (the third is Elixir of Holy Power for paladins, since it stacks with Greater Arcane Elixir, and Juju Power for warriors and druids): only the chosen one counts;
   - potion: shows its cooldown, never nags;
   - weapon oil or stone: main hand. Druids get a weightstone, since stones raise feral damage on Forever.
 - **Defaults:** each slot defaults to a pick for the class (`default` in `Modules/Ready/Consumables.lua`, with IDs taken from Forever's own item data). `ready.consumables.slots` stores only what the player changed: another item from the list, or any typed item name or ID. So a profile reset or the tab's Reset to defaults always brings the class picks back.
-- **Off-spec set:** each slot has a `tank` and an `offspec` default (Ret, Fury or Arms, cat picks from the class guides; warriors and druids get a third elixir slot there for Juju Might). Choices for the off-spec are saved in `ready.consumables.osSlots`. In the off-spec the checklist hides and the consumables box stays with the off-spec items, unless `ready.consumables.offspec` is off. The set is applied on rebuild (`ApplyRole`) and re-checked on every layout (`Ready:CheckConsumableRole`), so a talent swap switches it out of combat. The settings tab's "Items for" picker edits either set; it starts on the active one.
+- **Off-spec set:** each slot has a `tank` and an `offspec` default (Ret, Fury or Arms, cat picks from the class guides; the third elixir there is Juju Might for warriors and druids). Choices for the off-spec are saved in `ready.consumables.osSlots`. In the off-spec the checklist hides and the consumables box stays with the off-spec items, unless `ready.consumables.offspec` is off. The set is applied on rebuild (`ApplyRole`) and re-checked on every layout (`Ready:CheckConsumableRole`), so a talent swap switches it out of combat. The settings tab's "Items for" picker edits either set; it starts on the active one.
 - **Icons:** each shows the item you should have, whether you carry it or not. The tooltip title is `Slot: Item`, and the icon shows the buff's time left (or the potion cooldown) and the bag count.
 - **Weaker versions** (`FAMILIES` in `Consumables.lua`, best first, e.g. Elixir of Greater Defense > Elixir of Defense > Elixir of Lesser Defense) count with an orange corner mark (and an orange border when nothing else colours it). The mark shows when the buff on you is from a weaker version, or when only a weaker version is in your bags; the click then uses the best one you carry. Food can't be told apart: every food gives "Well Fed", so it's only judged by what's in your bags.
 - **Click:** an icon is clickable only while you carry the item (it's re-bound when a count goes from 0 to some, after combat if needed). The click uses the item (`type1 = "item"`); the weapon slot runs a `/use item:<id>` + `/use 16` macro.
@@ -118,8 +118,18 @@ ForeverTank is an open-source (GPL-3.0) tank-utility addon for **World of Warcra
 - **Hidden data:** potion cooldowns and the weapon enchant are cached while readable and restarted on the player's own use (`UNIT_SPELLCAST_SUCCEEDED`), like auras. Bag counts update on `BAG_UPDATE_DELAYED`, not per tick.
 - Key bindings: `ForeverTankConsumable1-7`.
 
+### Enchant check
+- `Modules/Ready/Enchants.lua`, the last icon in the consumables box (no click action, no key binding). Settings in `ready.enchants` (`shown`, `ignore`), on the Consumables tab.
+- State `unenchanted`: red border, no bounce, no sound, everywhere (not tied to `nagWhere`). The tooltip lists the slots, each with its recommended enchant (`check.Notes`, built on hover). Any enchant counts.
+- Slots: head, neck, shoulders (skipped when the set has no pick: Ret), cloak, chest, bracers, gloves, legs, boots, main hand, and the off hand when it holds a shield or a weapon. Neck enchants are new in Forever.
+- **Recommendations** (`PICKS` in `Enchants.lua`): the class guides' first pick per slot. Tank specs have a `defensive` (default) and an `offensive` set (`ready.enchants.style`), the off-spec has one (Ret, Fury or Arms, cat); the active set follows `Ready:ConsumableRole()`. Advice only: another enchant is never marked as wrong, because the enchant IDs on gear aren't mapped to these spells and items.
+- **Gear tooltip** (`ready.enchants.tooltip`, on by default): a "ForeverTank" heading and a "Recommended enchant" line on items you wear, whether enchanted or not, through a hook on `GameTooltip:SetInventoryItem` only, out of combat. Unverified: whether the line stays when the game refreshes the tooltip.
+- The enchant ID is the second number in `GetInventoryItemLink`. Gear is read only out of combat and only after `PLAYER_EQUIPMENT_CHANGED`, `UNIT_INVENTORY_CHANGED` or a settings change: events set a flag and the next update reads once. Unverified: whether head, leg and neck enchants show up in the link on Forever (`/ft ready probe` prints the IDs).
+
 ### Look and feel
-Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependency: when another addon has loaded it, its media shows up in the pickers. Built-in Blizzard media is always available.
+Settings tab "Threat" has three labelled parts: "Both windows" (appearance), "Mob threat window" (the bars) and "Target threat window" (the table). Name the window in every new threat setting or message.
+
+Bar texture, font and font size are selectable, and apply to both the threat bars and the threat table (whose rows grow with the font size). LibSharedMedia-3.0 is an optional dependency: when another addon has loaded it, its media shows up in the pickers. Built-in Blizzard media is always available.
 
 ## Code layout
 | Path | Purpose |
@@ -140,6 +150,7 @@ Bar texture and font are selectable. LibSharedMedia-3.0 is an optional dependenc
 | `Modules/Ready/Ready.lua` | tank checklist engine: check registry, aura cache, events (module `Ready`) |
 | `Modules/Ready/Classes/*.lua` | checks per class (`Common`, `Warrior`, `Paladin`, `Druid`) |
 | `Modules/Ready/Consumables.lua` | consumable slots, class defaults, bag counts, potion cooldown, weapon enchant |
+| `Modules/Ready/Enchants.lua` | enchant icon in the consumables box |
 | `Modules/Ready/ReadyUI.lua` | the icon boxes (checklist and consumables share it), right-click menus, alert glow and screen flash |
 | `Bindings.xml` | key bindings for the checklist and consumable icons |
 | `Config/Options.lua` | AceConfig settings (`FT:OpenConfig()`) and AceDBOptions profiles |

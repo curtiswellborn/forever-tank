@@ -115,6 +115,13 @@ FT.defaults = {
 				osSlots = {}, -- the same for the off-spec
 				offspec = true, -- keep the box, with off-spec items, while in an off-spec
 			},
+			-- The enchant icon in the consumables box.
+			enchants = {
+				shown = true,
+				ignore = {}, -- [slot key] = true: that slot isn't checked
+				style = "defensive", -- "defensive" | "offensive": recommendations in a tank spec
+				tooltip = true, -- name the recommended enchant on the tooltip of gear you wear
+			},
 		},
 		minimap = {
 			hide = false, -- LibDBIcon also stores the button position here
@@ -260,7 +267,7 @@ local HELP = {
 	"  /ft pull [seconds]  - start a pull countdown (no number = custom time; 0 or 'cancel' stops it)",
 	"  /ft lock  - lock or unlock all ForeverTank frames",
 	"  /ft toggle <threat|pull|mark|plan|ready>  - enable or disable a feature",
-	"  /ft table  - show or hide the threat table of your target (tanks and anyone above the tank)",
+	"  /ft table  - show or hide the Target threat window (tanks and anyone above the tank)",
 	"  /ft threat [watch|probe]  - print tracked mobs (watch: every 2s in combat; probe: what the game shows for your target)",
 	"  /ft plan [send|post]  - show the raid plan; send it to the group or post it in chat (leader or assist)",
 	"  /ft ready [probe]  - show or hide the tank checklist (probe: what the game shows for your buffs)",
@@ -279,7 +286,7 @@ function FT:SlashCommand(input)
 	elseif cmd == "table" then
 		local threat = self:GetModule("Threat")
 		if not threat:IsEnabled() then
-			return self:Print("Threat bars are disabled. /ft toggle threat to enable them.")
+			return self:Print("The threat windows are disabled. /ft toggle threat to enable them.")
 		end
 		return threat:GetModule("Table"):Toggle()
 	elseif cmd == "toggle" then
