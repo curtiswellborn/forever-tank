@@ -329,7 +329,7 @@ function Table:Update()
 		end
 	end
 	if #shown == 0 then
-		return Layout(0, "Nobody in your group is on its threat list.")
+		return Layout(0, "No one has threat.")
 	end
 	sort(shown, Before)
 
