@@ -82,7 +82,7 @@ local lastSound = 0
 local ALERT_LEVEL = { off = 0, subtle = 1, noisy = 2, extreme = 3 }
 local QUESTION_MARK = 134400
 
-local ATTRIBUTES = { "type1", "spell1", "unit1", "macrotext1", "item1" }
+local ATTRIBUTES = { "type1", "spell1", "unit1", "macrotext1", "item1", "type2", "macrotext2" }
 
 local function db()
 	return Ready.db
@@ -135,9 +135,6 @@ local function ShowTooltip(button)
 	end
 	if state == "bad" and info and info.caster then
 		GameTooltip:AddLine("Cast by " .. info.caster, 0.8, 0.8, 0.8)
-	end
-	if info and info.covered then
-		GameTooltip:AddLine("Already in the group: " .. table.concat(info.covered, ", "), 0.8, 0.8, 0.8, true)
 	end
 	if info and info.suggest and info.suggest ~= button.boundSpell then
 		GameTooltip:AddLine("Better now: " .. info.suggest .. (InCombatLockdown() and " (the icon switches after combat)" or ""), 1, 0.82, 0, true)
@@ -231,7 +228,7 @@ local function CreateIcon(bar, i)
 	b:SetScript("OnEnter", ShowTooltip)
 	b:SetScript("OnLeave", GameTooltip_Hide)
 	-- Runs after the secure click: lets the engine know what was just cast or removed. A
-	-- right-click casts nothing (only type1 is set); a check may use it for its own menu.
+	-- right-click opens the check's menu, or runs its own secure action (type2: Righteous Fury).
 	b:SetScript("PostClick", function(self, mouse, down)
 		local check = self.bar.shown[self.index]
 		if mouse == "RightButton" then
@@ -241,6 +238,12 @@ local function CreateIcon(bar, i)
 					Ready:MenuHint()
 				else
 					check:OnRightClick(self)
+				end
+			elseif not down and check and check.OnRemove then
+				check:OnRemove()
+				Ready:Update() -- show it now instead of at the next tick
+				if GameTooltip:IsOwned(self) then
+					ShowTooltip(self)
 				end
 			end
 			return

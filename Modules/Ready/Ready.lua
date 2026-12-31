@@ -24,6 +24,7 @@
 --   Notes(check)        extra tooltip lines (list of strings), built on hover
 --   clickText           tooltip line for the click (string or function(check))
 --   OnRightClick(check, button)  out of combat: open a menu (Ready:ShowMenu) to change it
+--   OnRemove(check)     after a right-click that removes the buff (Action gives type2, macrotext2)
 --   rightClickText      tooltip line for the right-click
 -- More states for consumables: none (missing and none in your bags), cooldown (potion).
 -- For the enchant icon: unenchanted (red, no bounce).

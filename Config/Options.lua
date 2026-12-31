@@ -63,7 +63,7 @@ local function ReadyOptions()
 		intro = {
 			type = "description",
 			order = 1,
-			name = "|cff999999One icon per check. A red icon that bounces needs doing: click it (or its key binding) to fix it. Blue means another player's buff covers you. Paladins: right-click a seal to pick another one or swap the two. Key bindings: Esc > Options > Key Bindings > ForeverTank.|r",
+			name = "|cff999999One icon per check. A red icon that bounces needs doing: click it (or its key binding) to fix it. Blue means another player's buff covers you. Paladins: out of combat, right-click the aura, blessing or a seal to pick another one. Key bindings: Esc > Options > Key Bindings > ForeverTank.|r",
 		},
 		shown = { type = "toggle", name = "Show the checklist", desc = "Same as /ft ready.", order = 2 },
 		locked = { type = "toggle", name = "Lock position", order = 3 },
@@ -440,7 +440,7 @@ local function ConsumablesOptions()
 	args.enchantsTooltip = {
 		type = "toggle",
 		name = "Recommended enchant on gear tooltips",
-		desc = "Adds one line to the tooltip of items you're wearing, with the class guides' pick for that slot. It's advice only: nothing is marked as wrong.",
+		desc = "Adds the class guides' pick for that slot to the tooltip of items you're wearing, and their other good options. It's advice only: nothing is marked as wrong.",
 		order = 201.3,
 		width = "full",
 		get = function()

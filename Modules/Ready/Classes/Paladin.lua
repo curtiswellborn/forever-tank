@@ -50,6 +50,7 @@ local BLESSINGS = {
 	light = { { id = 19977, en = "Blessing of Light" }, { id = 25890, en = "Greater Blessing of Light" } },
 }
 local BLESSING_ORDER = { "kings", "sanctuary", "might", "wisdom", "light" }
+local SALVATION = { { id = 1038, en = "Blessing of Salvation" }, { id = 25895, en = "Greater Blessing of Salvation" } }
 
 local function db()
 	return FT.db.profile.ready.paladin
@@ -70,29 +71,29 @@ local function AuraList()
 	return list
 end
 
--- Auras on the player that another paladin runs: key -> caster name (or true).
+-- Auras on the player that another paladin runs: key -> true.
 local function CoveredAuras()
 	local covered = {}
 	for key, spell in pairs(AURAS) do
 		local entry = Ready:Aura(Ready:Name(spell))
 		if entry and not entry.mine then
-			covered[key] = entry.caster or true
+			covered[key] = true
 		end
 	end
 	return covered
 end
 
--- The aura to run, and the auras others cover.
+-- The aura to run.
 local function WantedAura()
 	local covered = CoveredAuras()
 	for _, key in ipairs(AuraList()) do
 		if not covered[key] and Ready:Knows(AURAS[key]) then
-			return key, covered
+			return key
 		end
 	end
 	-- Everything on the list is covered or unknown: keep the first choice.
 	local first = AuraList()[1]
-	return first and Ready:Knows(AURAS[first]) and first or nil, covered
+	return first and Ready:Knows(AURAS[first]) and first or nil
 end
 
 ---------------------------------------------------------------------------
@@ -173,6 +174,107 @@ local function SealMenu(field)
 end
 local SEAL_RIGHT_CLICK = "Right-click: pick another seal, or swap the two."
 
+-- Right-click on the aura or blessing icon: the known spells, with the chosen one marked.
+local function PickMenu(button, title, spells, order, current, pick)
+	local entries = {}
+	for _, key in ipairs(order) do
+		local spell = spells[key][1] or spells[key]
+		if Ready:Knows(spell) then
+			entries[#entries + 1] = {
+				icon = Ready:Icon(spell),
+				text = Ready:Name(spell),
+				current = key == current,
+				pick = function()
+					pick(key)
+					Ready:SettingsChanged()
+				end,
+			}
+		end
+	end
+	Ready:ShowMenu(button, title, entries, Ready.db.menuUp)
+end
+
+-- The picked aura becomes the first choice. If it was the second or third, the two trade
+-- places, so picking the old one again restores the list.
+local function AuraMenu(_, button)
+	PickMenu(button, "Aura", AURAS, AURA_ORDER, db().aura1, function(key)
+		local d = db()
+		if key == d.aura2 then
+			d.aura2 = d.aura1
+		elseif key == d.aura3 then
+			d.aura3 = d.aura1
+		end
+		d.aura1 = key
+	end)
+end
+
+local function BlessingMenu(_, button)
+	PickMenu(button, "Blessing on yourself", BLESSINGS, BLESSING_ORDER, db().blessing, function(key)
+		db().blessing = key
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Tooltip: which auras or blessings are on you, and from whom (built on hover)
+---------------------------------------------------------------------------
+
+local function OnYouLine(name, entry)
+	local from = entry.mine and "you" or entry.caster or "unknown caster"
+	local left = entry.expires > 0 and entry.expires - GetTime()
+	if left then
+		from = from .. (left >= 60 and (", %d min left"):format(left / 60) or ", under a minute left")
+	end
+	return ("On you: %s (%s)"):format(name, from)
+end
+
+-- In combat the game hides buffs, so the list is the last one it could read.
+local function FinishNotes(lines, none)
+	if #lines == 0 then
+		lines[1] = none
+	end
+	if Ready:AurasHidden() then
+		lines[#lines + 1] = "|cff999999Buffs are hidden in combat: this is from before.|r"
+	end
+	return lines
+end
+
+local OWN_AURA = { mine = true, expires = 0 }
+
+local function AuraNotes()
+	local lines, active = {}, Ready:ActiveForm()
+	for _, key in ipairs(AURA_ORDER) do
+		local name = Ready:Name(AURAS[key])
+		local entry = Ready:Aura(name)
+		if name == active then
+			entry = OWN_AURA -- the stance bar knows yours, even in combat
+		elseif entry and entry.mine then
+			entry = nil -- you switched away from it
+		end
+		if entry then
+			lines[#lines + 1] = OnYouLine(name, entry)
+		end
+	end
+	return FinishNotes(lines, "No paladin aura on you.")
+end
+
+local function BlessingNotes()
+	local lines = {}
+	local function Add(list)
+		for _, spell in ipairs(list) do
+			local name = Ready:Name(spell)
+			local entry = Ready:Aura(name)
+			if entry then
+				lines[#lines + 1] = OnYouLine(name, entry)
+			end
+		end
+	end
+	for _, key in ipairs(BLESSING_ORDER) do
+		Add(BLESSINGS[key])
+	end
+	Add(SALVATION)
+	return FinishNotes(lines, "No blessing on you.")
+end
+
 ---------------------------------------------------------------------------
 -- Checks
 ---------------------------------------------------------------------------
@@ -213,8 +315,13 @@ Ready.setups[#Ready.setups + 1] = function()
 			return Ready:BuffState(furyNames)
 		end,
 		Action = function()
-			return { type1 = "spell", spell1 = Ready:Name(RIGHTEOUS_FURY) }
+			local name = Ready:Name(RIGHTEOUS_FURY)
+			return { type1 = "spell", spell1 = name, type2 = "macro", macrotext2 = "/cancelaura " .. name }
 		end,
+		OnRemove = function()
+			Ready:DropAura(Ready:Name(RIGHTEOUS_FURY))
+		end,
+		rightClickText = "Right-click: cancel Righteous Fury.",
 		Icon = function()
 			return Ready:Icon(RIGHTEOUS_FURY)
 		end,
@@ -229,16 +336,12 @@ Ready.setups[#Ready.setups + 1] = function()
 			return WantedAura() ~= nil
 		end,
 		Evaluate = function()
-			local want, covered = WantedAura()
+			local want = WantedAura()
 			if not want then
 				return "idle"
 			end
 			local wantName = Ready:Name(AURAS[want])
 			local info = { suggest = wantName }
-			for key, caster in pairs(covered) do
-				info.covered = info.covered or {}
-				info.covered[#info.covered + 1] = Ready:Name(AURAS[key]) .. (caster ~= true and (" (" .. caster .. ")") or "")
-			end
 			if Ready:ActiveForm() == wantName then
 				info.suggest = nil
 				return "ok", nil, info
@@ -253,6 +356,9 @@ Ready.setups[#Ready.setups + 1] = function()
 			local want = WantedAura()
 			return Ready:Icon(want and AURAS[want])
 		end,
+		Notes = AuraNotes,
+		OnRightClick = AuraMenu,
+		rightClickText = "Right-click: pick another aura.",
 	})
 
 	Ready:AddCheck({
@@ -334,6 +440,9 @@ Ready.setups[#Ready.setups + 1] = function()
 		Icon = function()
 			return Ready:Icon(BLESSINGS[db().blessing][1])
 		end,
+		Notes = BlessingNotes,
+		OnRightClick = BlessingMenu,
+		rightClickText = "Right-click: pick another blessing.",
 	})
 end
 

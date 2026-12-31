@@ -63,8 +63,10 @@ local E = {
 	voracityAgi = { i = 11647, en = "Lesser Arcanum of Voracity", stat = "Agility" },
 	rapidity = { i = 18329, en = "Arcanum of Rapidity" },
 	focus = { i = 18330, en = "Arcanum of Focus" },
+	protection = { i = 18331, en = "Arcanum of Protection" },
 	-- Shoulders
 	mantle = { i = 18182, en = "Chromatic Mantle of the Dawn" },
+	mantleNature = { i = 18172, en = "Nature Mantle of the Dawn" },
 	-- Neck
 	neckDeflection = { s = 1249060, en = "Enchant Necklace - Deflection" },
 	neckSpell = { s = 1249057, en = "Enchant Necklace - Spell Power" },
@@ -73,58 +75,90 @@ local E = {
 	-- Cloak
 	cloakAgi = { s = 1219587, en = "Enchant Cloak - Agility" },
 	cloakDefense = { s = 20015, en = "Enchant Cloak - Superior Defense" },
+	cloakLesserAgi = { s = 13882, en = "Enchant Cloak - Lesser Agility" },
 	-- Chest
 	chestSta = { s = 20026, en = "Enchant Chest - Major Stamina" },
 	chestStats = { s = 20025, en = "Enchant Chest - Greater Stats" },
+	chestLesserStats = { s = 13941, en = "Enchant Chest - Stats" },
 	-- Bracers
 	wristDeflection = { s = 1248665, en = "Enchant Bracer - Superior Deflection" },
 	wristSta = { s = 20011, en = "Enchant Bracer - Superior Stamina" },
 	wristStr = { s = 20010, en = "Enchant Bracer - Superior Strength" },
 	wristAgi = { s = 1248599, en = "Enchant Bracer - Superior Agility" },
+	wristGreaterAgi = { s = 1248500, en = "Enchant Bracer - Greater Agility" },
 	wristSpell = { s = 1220624, en = "Enchant Bracer - Greater Spellpower" },
 	-- Gloves
 	glovesHoly = { s = 1213622, en = "Enchant Gloves - Holy Power" },
 	glovesStr = { s = 1248640, en = "Enchant Gloves - Superior Strength" },
 	glovesGreaterStr = { s = 20013, en = "Enchant Gloves - Greater Strength" },
 	glovesAgi = { s = 20012, en = "Enchant Gloves - Greater Agility" },
+	glovesSuperiorAgi = { s = 25080, en = "Enchant Gloves - Superior Agility" },
+	glovesLesserAgi = { s = 13815, en = "Enchant Gloves - Agility" },
+	glovesHaste = { s = 13948, en = "Enchant Gloves - Minor Haste" },
 	-- Boots
 	bootsSta = { s = 20020, en = "Enchant Boots - Greater Stamina" },
 	bootsAgi = { s = 20023, en = "Enchant Boots - Greater Agility" },
+	bootsLesserAgi = { s = 13935, en = "Enchant Boots - Agility" },
 	bootsSpeed = { s = 1328948, en = "Enchant Boots - Speed" },
 	-- Armor kits (chest, gloves, legs, boots)
 	kitRugged = { i = 15564, en = "Rugged Armor Kit" },
 	kitMystic = { i = 252487, en = "Mystic Rugged Armor Kit" },
 	kitForceful = { i = 252488, en = "Forceful Rugged Armor Kit" },
 	kitWild = { i = 279258, en = "Wild Leather Armor Kit" },
-	-- Weapon
+	-- Weapon (twoHand: only for two-handed weapons)
 	crusader = { s = 20034, en = "Enchant Weapon - Crusader" },
 	weaponAgi = { s = 23800, en = "Enchant Weapon - Agility" },
 	recovery = { s = 1248760, en = "Enchant Weapon - Recovery" },
-	impact = { s = 20030, en = "Enchant 2H Weapon - Superior Impact" },
+	fiery = { s = 13898, en = "Enchant Weapon - Fiery Weapon" },
+	lifestealing = { s = 20032, en = "Enchant Weapon - Lifestealing" },
+	weaponStr = { s = 23799, en = "Enchant Weapon - Strength" },
+	impact = { s = 20030, en = "Enchant 2H Weapon - Superior Impact", twoHand = true },
+	agility2H = { s = 27837, en = "Enchant 2H Weapon - Agility", twoHand = true },
+	spellblasting = { s = 1219580, en = "Enchant 2H Weapon - Spellblasting", twoHand = true },
+	counterweight = { i = 6043, en = "Iron Counterweight", twoHand = true },
 	-- Shield
 	shieldGreaterSta = { s = 20017, en = "Enchant Shield - Greater Stamina" },
 	shieldSta = { s = 1219581, en = "Enchant Shield - Excellent Stamina" },
+	shieldBlock = { s = 13689, en = "Enchant Shield - Lesser Block" },
+	shieldCrit = { s = 1220623, en = "Enchant Shield - Critical Strike" },
+	mithrilSpike = { i = 7967, en = "Mithril Shield Spike" },
 	spike = { i = 12645, en = "Thorium Shield Spike" },
 }
 
 -- The guides' first pick per slot: a defensive and an offensive set for tanks, one for the
 -- off-spec (Ret, Fury or Arms, cat). weapon1H replaces weapon when it isn't two-handed.
+-- also: the guides' alternatives per slot, where they list any (the Fury guide has none).
 local PICKS = ({
 	PALADIN = {
-		defensive = {
-			head = E.voracitySta, neck = E.neckDeflection, shoulders = E.mantle, cloak = E.cloakAgi,
-			chest = E.chestSta, bracers = E.wristDeflection, gloves = E.kitRugged, legs = E.voracitySta,
+		defensive = { -- head and legs: more health than the enchant guide's Voracity (Stamina)
+			head = E.constitution, neck = E.neckDeflection, shoulders = E.mantle, cloak = E.cloakAgi,
+			chest = E.chestSta, bracers = E.wristDeflection, gloves = E.kitRugged, legs = E.constitution,
 			boots = E.bootsSta, weapon = E.weaponAgi, shield = E.shieldGreaterSta,
+			also = {
+				head = { E.protection }, shoulders = { E.mantleNature }, neck = { E.neckAgi },
+				cloak = { E.cloakDefense }, chest = { E.kitRugged }, bracers = { E.wristSta },
+				gloves = { E.glovesAgi }, legs = { E.protection, E.kitRugged },
+				boots = { E.kitRugged }, weapon = { E.recovery }, shield = { E.shieldBlock },
+			},
 		},
 		offensive = {
 			head = E.focus, neck = E.neckSpell, shoulders = E.mantle, cloak = E.cloakAgi,
 			chest = E.kitMystic, bracers = E.wristSpell, gloves = E.glovesHoly, legs = E.focus,
 			boots = E.kitMystic, weapon = E.crusader, shield = E.spike,
+			also = {
+				shoulders = { E.mantleNature }, cloak = { E.cloakDefense }, chest = { E.chestStats },
+				bracers = { E.wristStr }, gloves = { E.glovesStr }, legs = { E.kitMystic },
+				weapon = { E.fiery, E.lifestealing }, shield = { E.mithrilSpike },
+			},
 		},
 		offspec = { -- the Ret guide has no shoulder pick
 			head = E.rapidity, neck = E.neckSpell, cloak = E.cloakAgi, chest = E.chestStats,
 			bracers = E.wristSpell, gloves = E.glovesHoly, legs = E.rapidity, boots = E.bootsAgi,
 			weapon = E.crusader,
+			also = {
+				neck = { E.neckStr }, bracers = { E.wristStr }, gloves = { E.glovesHaste, E.glovesGreaterStr },
+				weapon = { E.spellblasting, E.counterweight },
+			},
 		},
 	},
 	WARRIOR = {
@@ -132,11 +166,23 @@ local PICKS = ({
 			head = E.constitution, neck = E.neckDeflection, shoulders = E.mantle, cloak = E.cloakAgi,
 			chest = E.kitWild, bracers = E.wristSta, gloves = E.kitWild, legs = E.kitWild,
 			boots = E.kitWild, weapon = E.weaponAgi, shield = E.shieldSta,
+			also = {
+				head = { E.protection }, shoulders = { E.mantleNature }, neck = { E.neckAgi },
+				cloak = { E.cloakDefense }, chest = { E.chestSta }, bracers = { E.wristDeflection }, gloves = { E.glovesAgi },
+				legs = { E.constitution, E.protection }, boots = { E.bootsSta }, weapon = { E.recovery },
+				shield = { E.shieldGreaterSta, E.shieldBlock },
+			},
 		},
 		offensive = {
 			head = E.voracityStr, neck = E.neckStr, shoulders = E.mantle, cloak = E.cloakAgi,
 			chest = E.chestStats, bracers = E.wristStr, gloves = E.glovesStr, legs = E.voracityStr,
 			boots = E.bootsAgi, weapon = E.crusader, shield = E.spike,
+			also = {
+				shoulders = { E.mantleNature }, cloak = { E.cloakDefense }, chest = { E.kitForceful },
+				bracers = { E.wristAgi }, gloves = { E.kitForceful, E.glovesAgi }, legs = { E.kitForceful },
+				boots = { E.kitForceful }, weapon = { E.fiery, E.weaponStr },
+				shield = { E.shieldCrit, E.mithrilSpike },
+			},
 		},
 		offspec = {
 			head = E.rapidity, neck = E.neckStr, shoulders = E.mantle, cloak = E.cloakAgi,
@@ -149,16 +195,32 @@ local PICKS = ({
 			head = E.voracitySta, neck = E.neckDeflection, shoulders = E.mantle, cloak = E.cloakDefense,
 			chest = E.kitRugged, bracers = E.wristDeflection, gloves = E.kitRugged, legs = E.kitRugged,
 			boots = E.kitRugged, weapon = E.recovery,
+			also = {
+				chest = { E.chestSta }, bracers = { E.wristSta }, gloves = { E.kitForceful },
+				weapon = { E.agility2H },
+			},
 		},
 		offensive = {
 			head = E.voracityStr, neck = E.neckStr, shoulders = E.mantle, cloak = E.cloakAgi,
 			chest = E.chestStats, bracers = E.wristStr, gloves = E.glovesStr, legs = E.voracityStr,
 			boots = E.kitForceful, weapon = E.crusader,
+			also = {
+				chest = { E.kitForceful }, bracers = { E.wristAgi }, gloves = { E.glovesSuperiorAgi },
+				legs = { E.kitForceful }, weapon = { E.impact, E.counterweight },
+			},
 		},
 		offspec = {
 			head = E.voracityAgi, neck = E.neckAgi, shoulders = E.mantle, cloak = E.cloakAgi,
 			chest = E.chestStats, bracers = E.wristAgi, gloves = E.glovesAgi, legs = E.voracityAgi,
 			boots = E.bootsAgi, weapon = E.impact, weapon1H = E.crusader,
+			also = {
+				-- The guide's "Cheaper" and "Hybrid" (off-tank) columns.
+				head = { E.rapidity, E.voracitySta }, neck = { E.neckStr }, shoulders = { E.mantleNature },
+				cloak = { E.cloakLesserAgi, E.cloakDefense }, chest = { E.chestLesserStats, E.kitRugged },
+				bracers = { E.wristGreaterAgi, E.wristSta }, gloves = { E.glovesLesserAgi, E.kitRugged },
+				legs = { E.kitForceful, E.kitRugged }, boots = { E.bootsLesserAgi, E.bootsSpeed },
+				weapon = { E.crusader },
+			},
 		},
 	},
 })[Ready.class]
@@ -181,9 +243,14 @@ local function Enchantable(slot, itemID)
 	return slot.key ~= "offHand" or OFF_HAND[EquipLoc(itemID)] or false
 end
 
+-- The active set: the off-spec's, or the tank set picked in the settings.
+local function ActivePicks()
+	return PICKS[Ready:ConsumableRole() == "offspec" and "offspec" or Settings().style] or PICKS.defensive
+end
+
 -- The recommended enchant for the item in a slot, or nil when the guides have none.
 local function Recommended(slot, itemID)
-	local picks = PICKS[Ready:ConsumableRole() == "offspec" and "offspec" or Settings().style] or PICKS.defensive
+	local picks = ActivePicks()
 	if slot.key == "mainHand" then
 		return EquipLoc(itemID) ~= "INVTYPE_2HWEAPON" and picks.weapon1H or picks.weapon
 	elseif slot.key == "offHand" then
@@ -202,6 +269,23 @@ local function EnchantName(pick)
 		name = name:match(" %- (.+)$") or name
 	end
 	return pick.stat and format("%s (%s)", name, pick.stat) or name
+end
+
+-- The guides' alternatives for the item in a slot as text, or nil. Built on hover only.
+local function AlsoGood(slot, itemID, pick)
+	local loc = EquipLoc(itemID)
+	local key = slot.key
+	if key == "mainHand" or key == "offHand" then
+		key = loc == "INVTYPE_SHIELD" and "shield" or "weapon"
+	end
+	local also = ActivePicks().also
+	local text
+	for _, other in ipairs(also and also[key] or {}) do
+		if other ~= pick and (not other.twoHand or loc == "INVTYPE_2HWEAPON") then
+			text = text and (text .. ", " .. EnchantName(other)) or EnchantName(other)
+		end
+	end
+	return text
 end
 
 -- Shoulders count only when the guides have a pick for them.
@@ -267,7 +351,7 @@ local function Notes()
 	return lines
 end
 
--- One line on the tooltip of gear you wear. Only the call that shows an equipped item is
+-- The recommended enchant on the tooltip of gear you wear, and the alternatives. Only the call that shows an equipped item is
 -- hooked, so bags, loot and the auction house are left alone.
 local function AddToTooltip(tooltip, unit, slotID)
 	if not Settings().tooltip or not Ready:IsEnabled() or Ready:InCombat() then
@@ -282,7 +366,11 @@ local function AddToTooltip(tooltip, unit, slotID)
 	if pick then
 		tooltip:AddLine("ForeverTank", 1, 0.82, 0) -- says which addon the line is from
 		tooltip:AddLine("Recommended enchant: " .. EnchantName(pick), 0.6, 0.8, 1, true)
-		tooltip:Show() -- resize for the new line
+		local also = AlsoGood(slot, itemID, pick)
+		if also then
+			tooltip:AddLine("Also good: " .. also, 0.7, 0.7, 0.7, true)
+		end
+		tooltip:Show() -- resize for the new lines
 	end
 end
 
