@@ -100,7 +100,6 @@ FT.defaults = {
 				aura2 = "retribution",
 				aura3 = "concentration",
 				seal = "righteousness",
-				seal2 = "",
 				blessing = "kings",
 			},
 			-- The consumables box. Each slot's item defaults to the class's pick in

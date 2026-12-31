@@ -294,7 +294,9 @@ end
 local function BindIcon(bar, i)
 	local button, check = bar.buttons[i], bar.shown[i]
 	if check and check.Icon then
-		button.icon:SetTexture(check:Icon())
+		button.boundIcon = check:Icon()
+		button.shownIcon = button.boundIcon
+		button.icon:SetTexture(button.boundIcon)
 	end
 	local attrs = check and check.Action and check:Action() or nil
 	local sig = ""
@@ -698,6 +700,13 @@ local function UpdateBar(self, bar, settings, locked, inCombat, level)
 		end
 		local state, remaining, info = check:Evaluate()
 		button.state, button.info = state, info
+
+		-- The texture isn't protected, so it can follow what's active even in combat.
+		local texture = info and info.icon or button.boundIcon
+		if texture ~= button.shownIcon then
+			button.shownIcon = texture
+			button.icon:SetTexture(texture)
+		end
 
 		button.icon:SetDesaturated(GREY[state] or false)
 		local lesser = info and info.lesser and true or false

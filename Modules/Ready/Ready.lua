@@ -16,6 +16,7 @@
 --                       states: ok, covered, expiring, missing, bad, idle
 --                       info.caster: who cast the buff when it isn't yours
 --                       info.suggest: spell name the click should cast (e.g. another aura)
+--                       info.icon: texture to show instead of Icon(check), also in combat
 --   Action(check)       secure attributes for the icon ({ type1 = "spell", spell1 = name, ... })
 --                       or nil for warning-only checks
 --   Icon(check)         texture

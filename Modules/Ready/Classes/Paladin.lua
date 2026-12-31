@@ -2,7 +2,7 @@
 -- Copyright (C) 2026 curtiswellborn. Licensed under the GNU GPL v3 or later; see LICENSE.
 --
 -- Righteous Fury, an aura (skipping one another paladin already runs, since two of the same
--- aura don't stack), a seal in combat (optionally a second one to swap to), and a blessing.
+-- aura don't stack), a seal in combat (any of yours counts), and a blessing.
 
 local _, ns = ...
 local FT = ns.FT
@@ -105,76 +105,44 @@ local function MyBuff(spell)
 	return entry and entry.mine and entry or nil
 end
 
+local MINE = { mine = true }
+
 -- A short buff wanted only in combat (seals, Holy Shield).
-local function CombatBuffState(spell, warn, nagWhenMissing, otherSpell)
-	local entry = MyBuff(spell)
-	if entry then
-		local remaining = entry.expires > 0 and (entry.expires - GetTime()) or nil
-		if remaining and remaining <= warn then
-			return "expiring", remaining, { mine = true }
-		end
-		return "ok", remaining, { mine = true }
+local function CombatBuffState(entry, warn, info)
+	if not entry then
+		return Ready:InCombat() and "missing" or "idle"
 	end
-	if not nagWhenMissing or not Ready:InCombat() or (otherSpell and MyBuff(otherSpell)) then
-		return "idle"
-	end
-	return "missing"
+	local remaining = entry.expires > 0 and (entry.expires - GetTime()) or nil
+	return remaining and remaining <= warn and "expiring" or "ok", remaining, info or MINE
 end
 
-local function SealState(key, otherKey, nagWhenMissing)
-	return CombatBuffState(SEALS[key], SEAL_WARN, nagWhenMissing, otherKey and SEALS[otherKey])
-end
-
--- Right-click on a seal icon: pick another seal, or swap the two. Picking the seal the other
--- icon shows swaps them too.
-local function SealMenu(field)
-	local other = field == "seal" and "seal2" or "seal"
-	return function(_, button)
-		local d = db()
-		local current = d[field]
-		local entries = {}
-		if SEALS[d.seal] and SEALS[d.seal2] and d.seal ~= d.seal2 then
-			entries[#entries + 1] = {
-				icon = Ready:Icon(SEALS[d[other]]),
-				text = "Swap the two seals",
-				pick = function()
-					d.seal, d.seal2 = d.seal2, d.seal
-					Ready:SettingsChanged()
-				end,
-			}
+-- Your active seal, whichever it is (only one can be up): key, cache entry.
+local function ActiveSeal()
+	for _, key in ipairs(SEAL_ORDER) do
+		local entry = MyBuff(SEALS[key])
+		if entry then
+			return key, entry
 		end
-		for _, key in ipairs(SEAL_ORDER) do
-			local spell = SEALS[key]
-			if Ready:Knows(spell) and (key ~= d[other] or SEALS[current]) then
-				entries[#entries + 1] = {
-					icon = Ready:Icon(spell),
-					text = Ready:Name(spell),
-					current = key == current,
-					pick = function()
-						if key == d[other] then
-							d[other] = current
-						end
-						d[field] = key
-						Ready:SettingsChanged()
-					end,
-				}
-			end
-		end
-		if field == "seal2" then
-			entries[#entries + 1] = {
-				text = "No second seal",
-				pick = function()
-					d.seal2 = ""
-					Ready:SettingsChanged()
-				end,
-			}
-		end
-		Ready:ShowMenu(button, field == "seal" and "Seal" or "Second seal", entries, Ready.db.menuUp)
 	end
 end
-local SEAL_RIGHT_CLICK = "Right-click: pick another seal, or swap the two."
 
--- Right-click on the aura or blessing icon: the known spells, with the chosen one marked.
+local sealInfo = { mine = true } -- reused, since this runs twice a second
+
+local function SealState()
+	local key, entry = ActiveSeal()
+	if key and sealInfo.key ~= key then
+		sealInfo.key = key
+		sealInfo.icon = Ready:Icon(SEALS[key])
+	end
+	return CombatBuffState(entry, SEAL_WARN, sealInfo)
+end
+
+local function SealNotes()
+	local key = ActiveSeal()
+	return { key and ("Active: %s"):format(Ready:Name(SEALS[key])) or "No seal active." }
+end
+
+-- Right-click on the aura, seal or blessing icon: the known spells, with the chosen one marked.
 local function PickMenu(button, title, spells, order, current, pick)
 	local entries = {}
 	for _, key in ipairs(order) do
@@ -205,6 +173,12 @@ local function AuraMenu(_, button)
 			d.aura3 = d.aura1
 		end
 		d.aura1 = key
+	end)
+end
+
+local function SealMenu(_, button)
+	PickMenu(button, "Main seal", SEALS, SEAL_ORDER, db().seal, function(key)
+		db().seal = key
 	end)
 end
 
@@ -361,6 +335,7 @@ Ready.setups[#Ready.setups + 1] = function()
 		rightClickText = "Right-click: pick another aura.",
 	})
 
+	-- Any seal of yours counts, and the icon shows the active one. A click casts the main seal.
 	Ready:AddCheck({
 		key = "seal",
 		label = "Seal",
@@ -369,7 +344,7 @@ Ready.setups[#Ready.setups + 1] = function()
 			return SEALS[db().seal] ~= nil and Ready:Knows(SEALS[db().seal])
 		end,
 		Evaluate = function()
-			return SealState(db().seal, SEALS[db().seal2] and db().seal2 or nil, true)
+			return SealState()
 		end,
 		Action = function()
 			return { type1 = "spell", spell1 = Ready:Name(SEALS[db().seal]) }
@@ -377,29 +352,9 @@ Ready.setups[#Ready.setups + 1] = function()
 		Icon = function()
 			return Ready:Icon(SEALS[db().seal])
 		end,
-		OnRightClick = SealMenu("seal"),
-		rightClickText = SEAL_RIGHT_CLICK,
-	})
-
-	Ready:AddCheck({
-		key = "seal2",
-		label = "Second seal (to swap to)",
-		order = 31,
-		Known = function()
-			local key = db().seal2
-			return SEALS[key] ~= nil and key ~= db().seal and Ready:Knows(SEALS[key])
-		end,
-		Evaluate = function()
-			return SealState(db().seal2, nil, false)
-		end,
-		Action = function()
-			return { type1 = "spell", spell1 = Ready:Name(SEALS[db().seal2]) }
-		end,
-		Icon = function()
-			return Ready:Icon(SEALS[db().seal2])
-		end,
-		OnRightClick = SealMenu("seal2"),
-		rightClickText = SEAL_RIGHT_CLICK,
+		Notes = SealNotes,
+		OnRightClick = SealMenu,
+		rightClickText = "Right-click: pick another main seal.",
 	})
 
 	-- In combat only. Its 4 blocks can end it early; while aura data is hidden the icon
@@ -412,7 +367,7 @@ Ready.setups[#Ready.setups + 1] = function()
 			return Ready:Knows(HOLY_SHIELD)
 		end,
 		Evaluate = function()
-			return CombatBuffState(HOLY_SHIELD, 2, true)
+			return CombatBuffState(MyBuff(HOLY_SHIELD), 2)
 		end,
 		Action = function()
 			return { type1 = "spell", spell1 = Ready:Name(HOLY_SHIELD) }
@@ -452,10 +407,9 @@ end
 
 -- Only spells the player knows are listed; the sort list must name exactly those keys,
 -- or the dropdown shows a blank row for each unknown one.
-local function Choices(spells, order, withNone)
+local function Choices(spells, order)
 	local function Known()
-		local values = withNone and { [""] = "|cff999999(none)|r" } or {}
-		local sorted = withNone and { "" } or {}
+		local values, sorted = {}, {}
 		for _, key in ipairs(order) do
 			local spell = spells[key]
 			spell = spell[1] or spell
@@ -494,7 +448,6 @@ end
 function Ready:ClassOptions()
 	local auraValues, auraSort = Choices(AURAS, AURA_ORDER)
 	local sealValues, sealSort = Choices(SEALS, SEAL_ORDER)
-	local seal2Values, seal2Sort = Choices(SEALS, SEAL_ORDER, true)
 	local blessValues, blessSort = Choices(BLESSINGS, BLESSING_ORDER)
 	local auraDesc = "If another paladin in your group already runs this aura (two of the same don't stack), the checklist asks for your next choice instead."
 	return {
@@ -502,8 +455,7 @@ function Ready:ClassOptions()
 		aura1 = Option("Aura: first choice", auraDesc, 2, auraValues, auraSort),
 		aura2 = Option("Aura: second choice", auraDesc, 3, auraValues, auraSort),
 		aura3 = Option("Aura: third choice", auraDesc, 4, auraValues, auraSort),
-		seal = Option("Seal", "The seal you want up in combat.", 5, sealValues, sealSort),
-		seal2 = Option("Second seal", "Optional: a second seal icon, to swap between two seals.", 6, seal2Values, seal2Sort),
-		blessing = Option("Blessing on yourself", "Cast by a click when no paladin has blessed you.", 7, blessValues, blessSort),
+		seal = Option("Main seal", "The seal a click casts. Any seal of yours counts as up.", 5, sealValues, sealSort),
+		blessing = Option("Blessing on yourself", "Cast by a click when no paladin has blessed you.", 6, blessValues, blessSort),
 	}
 end
